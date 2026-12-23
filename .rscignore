@@ -1,0 +1,12 @@
+data
+outputs
+.Rhistory
+.Rproj.user
+.Renviron
+.Rprofile
+LEEME.md
+reproducir_indices.R
+iniciar_app.R
+actualizar_manifest.R
+verificar_despliegue.R
+Indices_Comparativos_R.Rproj

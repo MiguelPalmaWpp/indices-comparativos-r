@@ -1,0 +1,137 @@
+# Lectura, validación y catálogos de los libros Indices Calculation.
+
+presente <- function(x) !is.na(x) & nzchar(trimws(as.character(x)))
+normalizar_quarter <- function(x) {
+  x <- gsub("[[:space:]_\\-]", "", toupper(as.character(x)))
+  x[is.na(x)] <- ""
+  out <- rep(NA_character_, length(x))
+  a <- grepl("^20[0-9]{2}Q[1-4]$", x)
+  b <- grepl("^Q[1-4]20[0-9]{2}$", x)
+  out[a] <- x[a]
+  out[b] <- paste0(substr(x[b], 3, 6), substr(x[b], 1, 2))
+  out
+}
+numero <- function(x) {
+  x <- trimws(as.character(x))
+  x[x %in% c("", "NA", "#N/A", "#NUM!", "#DIV/0!", "#VALUE!")] <- NA_character_
+  suppressWarnings(as.numeric(gsub(",", "", x, fixed = TRUE)))
+}
+
+dimensiones <- c("Format", "Platform", "Branding", "Tactic", "Initiative", "Device",
+                "Browser", "OLV_Feature", "Influencer", "Branding_Tactic",
+                "Branding_Platform_Device", "Platform_Initiative", "Branding_Platform",
+                "Objective", "Event", "Objective_Tactic", "Objective_Platform")
+metricas <- c("Cost", "Activity", "Split_Incremental", "Split_ROI", "CPMs",
+              "perc_activity", "Effectiveness_index", "Efficiency_index")
+columnas <- c("MainModelVariableName", "Quarter", dimensiones, metricas)
+
+validar_configuracion <- function(config_trimestres, config_reportes) {
+  if (nrow(config_trimestres) < 1L || nrow(config_trimestres) > 4L) {
+    stop("Seleccione entre uno y cuatro trimestres.", call. = FALSE)
+  }
+  config_trimestres$quarter <- normalizar_quarter(config_trimestres$quarter)
+  if (anyNA(config_trimestres$quarter) || anyDuplicated(config_trimestres$quarter)) {
+    stop("Los Q deben tener formato AAAAQn y ser diferentes.", call. = FALSE)
+  }
+  if (any(!file.exists(config_trimestres$archivo))) {
+    stop("Faltan archivos: ", paste(config_trimestres$archivo[!file.exists(config_trimestres$archivo)],
+                                    collapse = "; "), call. = FALSE)
+  }
+  if (!nrow(config_reportes) || any(!presente(config_reportes$reporte)) ||
+      any(!presente(config_reportes$variable))) {
+    stop("config_reportes necesita al menos una fila con reporte y variable.", call. = FALSE)
+  }
+  validas <- c(dimensiones, "(filas)")
+  if (any(!config_reportes$tabla %in% validas) ||
+      any(presente(config_reportes$grafica) & !config_reportes$grafica %in% dimensiones)) {
+    stop("Granularidad no válida. Use una columna de corte del Excel o '(filas)' para tabla.", call. = FALSE)
+  }
+  if (anyDuplicated(paste(config_reportes$reporte, config_reportes$variable))) {
+    stop("Una variable aparece dos veces dentro del mismo reporte.", call. = FALSE)
+  }
+  meta_cols <- c("actividad", "costo_unitario", "etiqueta_fila", "titulo_tabla")
+  for (nom in unique(config_reportes$reporte)) {
+    z <- config_reportes[config_reportes$reporte == nom, , drop = FALSE]
+    if (any(vapply(z[meta_cols], function(v) length(unique(v)) != 1L || !presente(v[1]), logical(1)))) {
+      stop(sprintf("Las etiquetas deben ser iguales y no vacías para el reporte '%s'.", nom), call. = FALSE)
+    }
+    if (length(unique(z$orden_filas)) != 1L) {
+      stop(sprintf("orden_filas debe ser igual para el reporte '%s'.", nom), call. = FALSE)
+    }
+    if (length(unique(z$categorias_grafica)) != 1L) {
+      stop(sprintf("categorias_grafica debe ser igual para el reporte '%s'.", nom), call. = FALSE)
+    }
+  }
+  config_trimestres
+}
+
+cargar_datos <- function(config_trimestres, alias_variables) {
+  cache <- new.env(parent = emptyenv())
+  leer_hoja <- function(archivo, hoja) {
+    clave <- paste(archivo, hoja, sep = "\r")
+    if (exists(clave, envir = cache, inherits = FALSE)) return(get(clave, envir = cache))
+    if (!hoja %in% excel_sheets(archivo)) {
+      stop(sprintf("La hoja '%s' no existe en %s.", hoja, archivo), call. = FALSE)
+    }
+    d <- as.data.frame(read_excel(archivo, sheet = hoja, col_types = "text",
+                                         .name_repair = "minimal"), stringsAsFactors = FALSE)
+    faltan <- setdiff(columnas, names(d))
+    if (length(faltan)) {
+      stop(sprintf("Faltan columnas en %s / %s: %s", archivo, hoja,
+                   paste(faltan, collapse = ", ")), call. = FALSE)
+    }
+    d <- d[presente(d$MainModelVariableName) & d$MainModelVariableName != "MainModelVariableName", , drop = FALSE]
+    d$variable_original <- d$MainModelVariableName
+    coincidencias <- vapply(alias_variables$patron, function(p) grepl(p, d$variable_original),
+                            logical(nrow(d)))
+    if (any(rowSums(coincidencias) > 1L)) {
+      stop(sprintf("Los alias de variables se superponen en %s.", archivo), call. = FALSE)
+    }
+    for (j in seq_len(nrow(alias_variables))) {
+      d$MainModelVariableName[coincidencias[, j]] <- alias_variables$canonico[j]
+    }
+    d$quarter_normalizado <- normalizar_quarter(d$Quarter)
+    for (v in metricas) d[[v]] <- numero(d[[v]])
+    assign(clave, d, envir = cache)
+    d
+  }
+  datos <- lapply(seq_len(nrow(config_trimestres)), function(i) {
+    d <- leer_hoja(config_trimestres$archivo[i], config_trimestres$hoja[i])
+    q <- config_trimestres$quarter[i]
+    d <- d[!is.na(d$quarter_normalizado) & d$quarter_normalizado == q, , drop = FALSE]
+    if (!nrow(d)) stop(sprintf("El archivo/hoja de %s no tiene filas de ese Q.", q), call. = FALSE)
+    d
+  })
+  names(datos) <- config_trimestres$quarter
+  datos
+}
+
+escribir_catalogos <- function(datos, output_dir) {
+  # Catálogo útil para agregar otras variables a config_reportes.
+  catalogo <- do.call(rbind, lapply(names(datos), function(q) {
+    z <- datos[[q]]
+    c <- as.data.frame(table(variable = z$MainModelVariableName), stringsAsFactors = FALSE)
+    c$quarter <- q
+    c[, c("quarter", "variable", "Freq")]
+  }))
+  catalogo <- catalogo[catalogo$Freq > 0, , drop = FALSE]
+  names(catalogo)[3] <- "filas"
+  write.csv(catalogo, file.path(output_dir, "catalogo_variables.csv"), row.names = FALSE,
+                   fileEncoding = "UTF-8")
+  catalogo_cortes <- do.call(rbind, lapply(names(datos), function(q) {
+    d <- datos[[q]]
+    do.call(rbind, lapply(unique(d$MainModelVariableName), function(variable) {
+      x <- d[d$MainModelVariableName == variable, , drop = FALSE]
+      data.frame(quarter = q, variable = variable, granularidad = dimensiones,
+                 filas = vapply(dimensiones, function(dim) {
+                   z <- x[presente(x[[dim]]), , drop = FALSE]
+                   if (!nrow(z)) return(0L)
+                   sum(rowSums(do.call(cbind, lapply(z[setdiff(dimensiones, dim)], presente))) == 0L)
+                 }, integer(1)), stringsAsFactors = FALSE)
+    }))
+  }))
+  catalogo_cortes <- catalogo_cortes[catalogo_cortes$filas > 0, , drop = FALSE]
+  write.csv(catalogo_cortes, file.path(output_dir, "catalogo_granularidades.csv"),
+                   row.names = FALSE, fileEncoding = "UTF-8")
+  invisible(NULL)
+}

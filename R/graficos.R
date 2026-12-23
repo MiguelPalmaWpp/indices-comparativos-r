@@ -1,0 +1,382 @@
+# Formatos y dibujo de PNG. Las funciones no leen archivos Excel.
+
+visible <- function(x, escala = 1, decimales = 1) is.finite(x) & round(x / escala, decimales) != 0
+fmt_k <- function(x) ifelse(visible(x, 1000, 0), paste0("$", format(round(x / 1000), big.mark = ",", trim = TRUE), "K"), "")
+fmt_m <- function(x) ifelse(visible(x, 1e6), sprintf("%.1fM", x / 1e6), "")
+fmt_dinero_m <- function(x) ifelse(visible(x, 1e6), sprintf("$%.1fM", x / 1e6), "")
+fmt_roi <- function(x) ifelse(visible(x), sprintf("$%.1f", x), "")
+fmt_cpm <- function(x) ifelse(visible(x, decimales = ifelse(abs(x) < 1, 2, 1)),
+                              ifelse(abs(x) < 1, sprintf("$%.2f", x), sprintf("$%.1f", x)), "")
+fmt_indice <- function(x) ifelse(visible(x, decimales = 0), sprintf("%.0f", x), "")
+fmt_porcentaje <- function(x) ifelse(visible(x, escala = 0.01), sprintf("(%.1f%%)", 100 * x), "")
+valor_grafica <- function(x) {
+  x[!is.finite(x)] <- 0
+  x
+}
+gris_celda <- "#E5E5E5"; gris_linea <- "#B9B9B9"
+columnas_metricas <- c(Cost = "inversion", Activity = "actividad",
+  Split_Incremental = "ingreso", Split_ROI = "roi", CPMs = "cpm",
+  perc_activity = "porcentaje", Effectiveness_index = "efectividad",
+  Efficiency_index = "eficiencia")
+titulos_metricas <- c(Cost = "Investment", Activity = "Activity",
+  Split_Incremental = "Incremental Revenue", Split_ROI = "Revenue ROI",
+  CPMs = "CPM", perc_activity = "Activity Share",
+  Effectiveness_index = "Effectiveness", Efficiency_index = "Efficiency")
+formato_metrica <- function(campo, valor) {
+  switch(campo, Cost = fmt_k(valor), Activity = fmt_m(valor),
+    Split_Incremental = fmt_dinero_m(valor), Split_ROI = fmt_roi(valor),
+    CPMs = fmt_cpm(valor), perc_activity = fmt_porcentaje(valor),
+    Effectiveness_index = fmt_indice(valor), Efficiency_index = fmt_indice(valor))
+}
+# Los PNG tienen aproximadamente el doble de píxeles que las referencias.
+# Esta escala conserva el tamaño aparente de la tipografía al insertarlos en diapositivas.
+escala_fuente <- 0.65
+rect <- function(x0, x1, y0, y1, fill, line = gris_linea, lwd = 0.65) {
+  grid.rect(x = (x0 + x1) / 2, y = (y0 + y1) / 2, width = x1 - x0,
+                  height = y1 - y0, gp = gpar(fill = fill, col = line, lwd = lwd))
+}
+txt <- function(label, x, y, size = 14, color = "#242424", font = "Arial",
+                face = "plain", just = "center", rot = 0) {
+  grid.text(label, x = x, y = y, just = just, rot = rot,
+                  gp = gpar(fontfamily = font, fontface = face,
+                                  fontsize = size * escala_fuente, col = color))
+}
+slug <- function(x) {
+  x <- iconv(x, to = "ASCII//TRANSLIT")
+  x <- tolower(gsub("[^A-Za-z0-9]+", "_", x))
+  gsub("^_|_$", "", x)
+}
+
+ordenar_grupos <- function(categorias, modo) {
+  if (modo == "search") {
+    grupo <- sub(" .*", "", categorias)
+    detalle <- sub("^[^ ]+ ", "", categorias)
+    detalle <- gsub(" Bing Ads ", " Bing ", paste(" ", detalle, " ", sep = ""), fixed = TRUE)
+    detalle <- trimws(gsub("Google AdWords", "Google", detalle, fixed = TRUE))
+    detalle <- trimws(detalle)
+    niveles <- c("Generic", "Competitive", "Brand")
+    orden_detalle <- match(detalle, c("Bing Desktop", "Bing Mobile",
+                                    "Google Desktop", "Google Mobile"))
+  } else if (modo == "objective_tactic") {
+    detalle <- sub("^.* (Contextual|Lookalike|Prospecting|Retargeting)$", "\\1", categorias)
+    grupo <- trimws(sub(" (Contextual|Lookalike|Prospecting|Retargeting)$", "", categorias))
+    niveles <- c("Meaning", "Action", "Lead Gen", "Unknown")
+    orden_detalle <- match(detalle, c("Contextual", "Lookalike", "Prospecting", "Retargeting"))
+  } else {
+    partes <- strsplit(categorias, " | ", fixed = TRUE)
+    grupo <- vapply(partes, function(x) x[1], character(1))
+    detalle <- vapply(partes, function(x) paste(x[-1], collapse = " | "), character(1))
+    niveles <- c("Connected TV", "Online Video", "Display Banner And Native")
+    orden_detalle <- seq_along(detalle)
+  }
+  ord <- order(match(grupo, niveles), orden_detalle, detalle)
+  data.frame(categoria = categorias[ord], grupo = grupo[ord], detalle = detalle[ord])
+}
+
+partir_etiqueta <- function(x, ancho = 24) {
+  lineas <- strwrap(x, width = ancho)
+  lineas <- unlist(lapply(lineas, function(linea) {
+    if (nchar(linea) <= ancho) return(linea)
+    inicio <- seq(1, nchar(linea), by = ancho)
+    substring(linea, inicio, pmin(inicio + ancho - 1, nchar(linea)))
+  }))
+  paste(lineas, collapse = "\n")
+}
+
+# Calcula el lienzo a partir de las etiquetas y del número de filas.
+# Las coordenadas se devuelven como fracciones para que grid dibuje igual en cada PNG.
+medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos) {
+  n <- nrow(mapa)
+  modo <- estilo$agrupacion_grafica
+  subtotales <- modo %in% c("search", "objective_tactic")
+
+  etiquetas <- vapply(mapa$detalle, partir_etiqueta, character(1), ancho = 23)
+  lineas <- unlist(strsplit(etiquetas, "\n", fixed = TRUE))
+  n_lineas <- lengths(strsplit(etiquetas, "\n", fixed = TRUE))
+
+  lado_px <- length(periodos) * max(108, 12 * max(nchar(periodos)) + 20)
+  grupo_px <- if (nzchar(modo)) 34 else 0
+  detalle_px <- max(145, min(240, 10 * max(nchar(lineas))))
+
+  titulos <- c(estilo$titulo_costo, titulos_metricas[metricas_panel[2:3]])
+  largo_valor <- vapply(metricas_panel, function(campo) {
+    max(nchar(formato_metrica(campo, gra[[columnas_metricas[campo]]])))
+  }, numeric(1))
+  panel_px <- pmax(250, 13 * nchar(titulos) + 28, 180 + 12 * largo_valor)
+
+  margen <- 18
+  imp <- c(margen, margen + lado_px)
+  cpm <- c(imp[2] + 12 + grupo_px + detalle_px,
+           imp[2] + 12 + grupo_px + detalle_px + panel_px[1])
+  efect <- c(cpm[2] + 14, cpm[2] + 14 + panel_px[2])
+  efic <- c(efect[2] + 14, efect[2] + 14 + panel_px[3])
+  roi <- c(efic[2] + 22, efic[2] + 22 + lado_px)
+  ancho <- roi[2] + margen
+
+  alto_fila <- max(76, min(112, 122 - 4 * n))
+  altos_fila <- pmax(alto_fila, 25 * n_lineas + 26)
+  alto_grupo <- if (subtotales) 30 else 0
+  alto <- 250 + sum(altos_fila) + alto_grupo * length(unique(mapa$grupo))
+
+  list(ancho = ancho, alto = alto, altos_fila = altos_fila,
+       imp = imp / ancho, cpm = cpm / ancho, efect = efect / ancho,
+       efic = efic / ancho, roi = roi / ancho,
+       x_categorias = (cpm[1] - 9) / ancho,
+       x_grupo = (imp[2] + 12 + grupo_px / 2) / ancho,
+       margen_texto = pmax(65, 12 * largo_valor), etiquetas = etiquetas)
+}
+
+dibujar_tabla <- function(ruta, nombre, r, config_trimestres, periodos) {
+  tab <- r$tabla; tot <- r$totales; meta <- r$meta
+  n_q <- nrow(config_trimestres)
+  azul <- r$estilo$colores[min(2L, n_q)]
+  azul_oscuro <- r$estilo$colores[n_q]
+  categorias <- unique(tab$categoria)
+  categorias <- categorias[vapply(categorias, function(categoria) {
+    z <- tab[tab$categoria == categoria, , drop = FALSE]
+    any(nzchar(c(fmt_k(z$inversion), fmt_m(z$actividad),
+                 fmt_dinero_m(z$ingreso), fmt_roi(z$roi))))
+  }, logical(1))]
+  preferidos <- if (presente(meta$orden_filas)) {
+    trimws(strsplit(meta$orden_filas, "|", fixed = TRUE)[[1]])
+  } else character(0)
+  filas <- c(preferidos[preferidos %in% categorias], sort(setdiff(categorias, preferidos)))
+  etiquetas <- vapply(filas, partir_etiqueta, character(1), ancho = 30)
+  lineas <- unlist(strsplit(etiquetas, "\n", fixed = TRUE))
+  altos_fila <- pmax(55, 24 * lengths(strsplit(etiquetas, "\n", fixed = TRUE)) + 12)
+  ancho_etiqueta <- if (length(lineas)) max(250, min(360, 10 * max(nchar(lineas)))) else 250
+  ancho_celda <- max(128, 12 * max(nchar(periodos)) + 22)
+  ancho <- 36 + ancho_etiqueta + 4 * n_q * ancho_celda
+  # La altura crece por fila; el ancho deja espacio para las etiquetas y los Q.
+  alto <- 194 + sum(altos_fila) + 55
+  agg_png(ruta, width = ancho, height = alto, res = 170, background = "white")
+  on.exit(dev.off(), add = TRUE)
+  grid.newpage()
+  txt(meta$titulo_tabla, 0.5, 1 - 35 / alto, 23, font = "Arial", face = "bold")
+  xs <- c(18, 18 + ancho_etiqueta,
+          18 + ancho_etiqueta + seq_len(4 * n_q) * ancho_celda) / ancho
+  y_top <- 1 - 70 / alto; y_group <- 1 - 112 / alto
+  y_sub <- 1 - 154 / alto
+  rect(xs[1], xs[2], y_sub, y_top, azul_oscuro, line = "white")
+  txt(meta$etiqueta_fila, (xs[1] + xs[2]) / 2, (y_top + y_sub) / 2, 15, "white", "Arial", "bold")
+  grupos <- c("Investment", meta$actividad, "Incremental Revenue", "Revenue ROI")
+  colores_header <- c(azul, azul_oscuro, azul, azul_oscuro)
+  for (g in seq_len(4)) {
+    c0 <- 2 + (g - 1) * n_q
+    rect(xs[c0], xs[c0 + n_q], y_group, y_top, colores_header[g], line = "white")
+    txt(grupos[g], (xs[c0] + xs[c0 + n_q]) / 2, (y_top + y_group) / 2,
+        if (nchar(grupos[g]) > 18) 14 else 16, "white", "Arial", "bold")
+    for (j in seq_len(n_q)) {
+      k <- c0 + j - 1
+      rect(xs[k], xs[k + 1], y_sub, y_group, colores_header[g], line = "white")
+      txt(periodos[j], (xs[k] + xs[k + 1]) / 2, (y_group + y_sub) / 2,
+          15, "white", "Arial", "bold")
+    }
+  }
+  cursor <- y_sub
+  for (i in seq_along(filas)) {
+    y1 <- cursor; y0 <- y1 - altos_fila[i] / alto; cursor <- y0
+    rect(xs[1], xs[2], y0, y1, "white")
+    txt(etiquetas[i], xs[1] + 0.005, (y0 + y1) / 2, if (nchar(filas[i]) > 25) 10.5 else 13,
+        just = "left")
+    for (g in seq_len(4)) for (j in seq_len(n_q)) {
+      k <- 2 + (g - 1) * n_q + j - 1
+      rect(xs[k], xs[k + 1], y0, y1, if (g %in% c(2, 4)) gris_celda else "white")
+      z <- tab[tab$quarter == config_trimestres$quarter[j] & tab$categoria == filas[i], , drop = FALSE]
+      val <- if (!nrow(z)) NA_real_ else z[[c("inversion", "actividad", "ingreso", "roi")[g]]]
+      lab <- switch(g, fmt_k(val), fmt_m(val), fmt_dinero_m(val), fmt_roi(val))
+      txt(lab, (xs[k] + xs[k + 1]) / 2, (y0 + y1) / 2, 12.5, "#666666")
+    }
+  }
+  y1 <- cursor; y0 <- y1 - 55 / alto
+  rect(xs[1], xs[2], y0, y1, azul_oscuro, line = "white")
+  txt("TOTAL", (xs[1] + xs[2]) / 2, (y0 + y1) / 2, 14, "white", "Arial", "bold")
+  for (g in seq_len(4)) for (j in seq_len(n_q)) {
+    k <- 2 + (g - 1) * n_q + j - 1
+    rect(xs[k], xs[k + 1], y0, y1, azul, line = "white")
+    val <- tot[[c("inversion", "actividad", "ingreso", "roi")[g]]][j]
+    lab <- switch(g, fmt_k(val), fmt_m(val), fmt_dinero_m(val), fmt_roi(val))
+    txt(lab, (xs[k] + xs[k + 1]) / 2, (y0 + y1) / 2, 13.2, "white", face = "bold")
+  }
+}
+
+dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
+  gra <- r$grafica; tot <- r$totales; meta <- r$meta
+  n_q <- nrow(config_trimestres)
+  colores_q <- r$estilo$colores
+  metricas_panel <- r$estilo$metricas
+  if (is.null(gra) || !nrow(gra)) return(FALSE)
+  categorias <- unique(gra$categoria)
+  categorias <- categorias[vapply(categorias, function(categoria) {
+    z <- gra[gra$categoria == categoria, , drop = FALSE]
+    etiquetas <- c(fmt_m(z$actividad), fmt_porcentaje(z$porcentaje), fmt_roi(z$roi))
+    for (campo in metricas_panel) {
+      etiquetas <- c(etiquetas, formato_metrica(campo, z[[columnas_metricas[campo]]]))
+    }
+    any(nzchar(etiquetas))
+  }, logical(1))]
+  if (!length(categorias)) return(FALSE)
+  gra <- gra[gra$categoria %in% categorias, , drop = FALSE]
+  preferidas <- if (presente(meta$categorias_grafica)) {
+    trimws(strsplit(meta$categorias_grafica, "|", fixed = TRUE)[[1]])
+  } else character(0)
+  categorias <- c(preferidas[preferidas %in% categorias], sort(setdiff(categorias, preferidas)))
+  modo <- r$estilo$agrupacion_grafica
+  mapa <- if (nzchar(modo)) ordenar_grupos(categorias, modo) else
+    data.frame(categoria = categorias, grupo = "", detalle = categorias)
+  categorias <- mapa$categoria
+  denso <- length(categorias) >= 7
+  grupos <- unique(mapa$grupo)
+  subtotales_grupo <- modo %in% c("search", "objective_tactic")
+  medidas <- medidas_grafica(mapa, gra, metricas_panel, r$estilo, periodos)
+  ancho <- medidas$ancho; alto <- medidas$alto
+  agg_png(ruta, width = ancho, height = alto, res = 170, background = "white")
+  on.exit(dev.off(), add = TRUE)
+  grid.newpage()
+  imp <- medidas$imp; cpm <- medidas$cpm; efect <- medidas$efect
+  efic <- medidas$efic; roi <- medidas$roi
+  izq_centro <- imp[2] + 10 / ancho; der_centro <- roi[1] - 12 / ancho
+  x_categorias <- medidas$x_categorias; x_grupo <- medidas$x_grupo
+  gris_header <- "#414141"
+  y_top <- 1 - 27 / alto; y_head <- 1 - 70 / alto
+  y_body <- 1 - 102 / alto
+  y_titulo <- (y_top + y_head) / 2
+  tam_titulo_panel <- 20
+  cabecera <- if (subtotales_grupo) 30 / alto else 0
+  y_fila_arriba <- y_fila_abajo <- numeric(length(categorias))
+  y_grupo_arriba <- y_grupo_abajo <- rep(NA_real_, length(categorias))
+  cursor <- y_body
+  for (i in seq_along(categorias)) {
+    if (subtotales_grupo && !duplicated(mapa$grupo)[i]) {
+      y_grupo_arriba[i] <- cursor
+      cursor <- cursor - cabecera
+      y_grupo_abajo[i] <- cursor
+    }
+    y_fila_arriba[i] <- cursor
+    cursor <- cursor - medidas$altos_fila[i] / alto
+    y_fila_abajo[i] <- cursor
+  }
+  for (b in list(imp, roi)) {
+    rect(b[1], b[2], y_head, y_top, gris_header, line = "white")
+  }
+  txt(meta$actividad, mean(imp), y_titulo, tam_titulo_panel,
+      "white", "Arial", "bold")
+  txt("Revenue ROI", mean(roi), y_titulo, tam_titulo_panel,
+      "white", "Arial", "bold")
+  for (j in seq_len(n_q)) for (b in list(imp, roi)) {
+    x0 <- b[1] + (j - 1) * diff(b) / n_q; x1 <- b[1] + j * diff(b) / n_q
+    rect(x0, x1, y_body, y_head, gris_header, line = "white")
+    txt(periodos[j], (x0 + x1) / 2, (y_head + y_body) / 2,
+        12.5, "white", "Arial", "bold")
+  }
+  paneles <- list(cpm, efect, efic)
+  for (p in seq_len(3)) {
+    b <- paneles[[p]]
+    titulo <- if (metricas_panel[p] == "CPMs") r$estilo$titulo_costo else
+      titulos_metricas[metricas_panel[p]]
+    txt(titulo, mean(b), y_titulo, tam_titulo_panel,
+        "#444444", "Arial", "bold")
+  }
+  for (j in seq_len(n_q)) {
+    # La leyenda usa dos paneles para mantener separación también en gráficas densas.
+    x <- cpm[1] + (j - 1) * (efect[2] - cpm[1]) / n_q + 0.004
+    rect(x, x + 0.008, 1 - 90 / alto, 1 - 78 / alto, colores_q[j], line = NA)
+    txt(periodos[j], x + 0.011, 1 - 84 / alto, 13,
+        "#444444", just = "left")
+  }
+  referencia <- fmt_roi(tot$roi[n_q])
+  if (nzchar(referencia)) txt(paste("100 =", referencia),
+                             mean(efic), 1 - 85 / alto, 12.5, "#444444")
+  grid.lines(x = c(izq_centro, der_centro), y = c(y_body, y_body),
+                   gp = gpar(col = gris_linea, lwd = 0.7))
+  maximos <- vapply(metricas_panel, function(campo) {
+    z <- gra[[columnas_metricas[campo]]]
+    if (all(!is.finite(z))) 1 else max(z[is.finite(z)])
+  }, numeric(1))
+  maximos[!is.finite(maximos) | maximos <= 0] <- 1
+  if (subtotales_grupo) {
+    for (grupo in grupos) {
+      i <- which(mapa$grupo == grupo)[1]
+      y1 <- y_grupo_arriba[i]; y0 <- y_grupo_abajo[i]
+      txt(paste("Total", grupo), roi[1] - 0.01, (y0 + y1) / 2,
+          10, "#555555", face = "bold", just = "right")
+      for (j in seq_len(n_q)) {
+        q <- config_trimestres$quarter[j]
+        z <- gra[gra$quarter == q & gra$categoria %in% mapa$categoria[mapa$grupo == grupo], ]
+        ix0 <- imp[1] + (j - 1) * diff(imp) / n_q; ix1 <- imp[1] + j * diff(imp) / n_q
+        rx0 <- roi[1] + (j - 1) * diff(roi) / n_q; rx1 <- roi[1] + j * diff(roi) / n_q
+        rect(ix0, ix1, y0, y1, "#F1F1F1")
+        rect(rx0, rx1, y0, y1, "#F1F1F1")
+        actividad <- sum(valor_grafica(z$actividad))
+        inversion <- sum(valor_grafica(z$inversion))
+        ingreso <- sum(valor_grafica(z$ingreso))
+        subtotal <- if (inversion > 0) ingreso / inversion else 0
+        txt(fmt_m(actividad), (ix0 + ix1) / 2, (y0 + y1) / 2, 10, "#555555")
+        txt(fmt_roi(subtotal), (rx0 + rx1) / 2, (y0 + y1) / 2, 12, "#555555", face = "bold")
+      }
+    }
+  }
+  for (i in seq_along(categorias)) {
+    y1 <- y_fila_arriba[i]; y0 <- y_fila_abajo[i]
+    banda <- y1 - y0
+    for (j in seq_len(n_q)) {
+      z <- gra[gra$quarter == config_trimestres$quarter[j] & gra$categoria == categorias[i], , drop = FALSE]
+      ix0 <- imp[1] + (j - 1) * diff(imp) / n_q; ix1 <- imp[1] + j * diff(imp) / n_q
+      rx0 <- roi[1] + (j - 1) * diff(roi) / n_q; rx1 <- roi[1] + j * diff(roi) / n_q
+      shade <- if (i %% 2 == 0) "#E3E3E3" else "white"
+      rect(ix0, ix1, y0, y1, shade); rect(rx0, rx1, y0, y1, shade)
+      actividad <- if (nrow(z)) valor_grafica(z$actividad[1]) else 0
+      porcentaje <- if (nrow(z)) valor_grafica(z$porcentaje[1]) else 0
+      retorno <- if (nrow(z)) valor_grafica(z$roi[1]) else 0
+      txt(fmt_m(actividad), mean(c(ix0, ix1)), y1 - 0.25 * banda, 13, "#555555")
+      txt(fmt_porcentaje(porcentaje), mean(c(ix0, ix1)), y0 + 0.23 * banda, 13, "#666666")
+      txt(fmt_roi(retorno), mean(c(rx0, rx1)), (y0 + y1) / 2, 17, "#555555")
+    }
+    etiqueta <- medidas$etiquetas[i]
+    txt(etiqueta, x_categorias, (y0 + y1) / 2,
+        if (nchar(mapa$detalle[i]) > 12) 10.5 else if (denso) 11.5 else 13,
+        "#444444", just = "right")
+    for (p in seq_len(3)) {
+      campo <- metricas_panel[p]
+      met <- columnas_metricas[campo]
+      b <- paneles[[p]]
+      for (j in seq_len(n_q)) {
+        z <- gra[gra$quarter == config_trimestres$quarter[j] & gra$categoria == categorias[i], , drop = FALSE]
+        value <- if (nrow(z)) valor_grafica(z[[met]][1]) else 0
+        bar_y <- y1 - (j - 0.5) * banda / n_q
+        bar_h <- banda / n_q * 0.92
+        ancho_barras <- diff(b) - (medidas$margen_texto[p] + 16) / ancho
+        width <- max(0, value) / maximos[p] * ancho_barras
+        if (value > 0) width <- max(width, 1 / ancho)
+        if (width > 0) {
+          rect(b[1], b[1] + width, bar_y - bar_h / 2, bar_y + bar_h / 2,
+               colores_q[j], line = NA)
+        }
+        lab <- formato_metrica(campo, value)
+        txt(lab, b[1] + width + 6 / ancho, bar_y,
+            if (denso) 10.5 else 12.5, "#222222", just = "left")
+      }
+    }
+    grid.lines(x = c(izq_centro, der_centro), y = c(y0, y0),
+                     gp = gpar(col = gris_linea, lwd = 0.7))
+  }
+  if (nzchar(modo)) {
+    for (grupo in unique(mapa$grupo)) {
+      ix <- which(mapa$grupo == grupo)
+      y1 <- y_fila_arriba[min(ix)]
+      y0 <- y_fila_abajo[max(ix)]
+      rotulo <- switch(grupo, "Connected TV" = "CTV", "Online Video" = "OLV",
+                       "Display Banner And Native" = "DISPLAY", toupper(grupo))
+      txt(rotulo, x_grupo, (y0 + y1) / 2, 11, "#555555", face = "bold", rot = 90)
+      grid.lines(x = c(izq_centro, der_centro), y = c(y1, y1),
+                 gp = gpar(col = "#999999", lwd = 1.3))
+    }
+  }
+  txt("Total", roi[1] - 0.014, 77 / alto, 14, "#444444", face = "bold", just = "right")
+  for (j in seq_len(n_q)) {
+    x0 <- roi[1] + (j - 1) * diff(roi) / n_q; x1 <- roi[1] + j * diff(roi) / n_q
+    rect(x0, x1, 38 / alto, 116 / alto, "#C1C1C1")
+    txt(fmt_roi(valor_grafica(tot$roi[j])), (x0 + x1) / 2, 77 / alto, 16, "#333333", face = "bold")
+  }
+  TRUE
+}
