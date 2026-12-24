@@ -1,11 +1,7 @@
-# Opciones visibles de la app. Los valores de partida vienen de configuracion.R.
-
-opciones_cortes <- c("Sin desglose" = "(filas)", setNames(dimensiones, dimensiones))
-opciones_grafica <- c("Sin grafica" = "", setNames(dimensiones, dimensiones))
-opciones_metricas <- setNames(names(titulos_metricas),
-                             paste(titulos_metricas, names(titulos_metricas), sep = " \u00b7 "))
-canales_base <- names(canales)[!duplicated(vapply(canales, function(x) x$variable, character(1)))]
-
+# Etiquetas de las opciones que se descubren en los Excel.
+etiquetar_metricas <- function(campos) {
+  setNames(campos, paste(vapply(campos, titulo_metrica, character(1)), campos, sep = " \u00b7 "))
+}
 etiquetar_cortes <- function(cortes) {
   compuestos <- c("Branding_Tactic", "Branding_Platform",
                   "Platform_Initiative", "Objective_Tactic",

@@ -1889,28 +1889,28 @@
       "checksum": "c3e5b40780df5072cb2a981bf60c7f6c"
     },
     "R/app_edicion.R": {
-      "checksum": "ec25e41ca3bf429f33fcd256cf31c094"
+      "checksum": "2a3c7fa9394e6d15cd734f853056aa28"
     },
     "R/app_inputs.R": {
-      "checksum": "23e3f08ea619ce22cdc98e63fc7115c3"
+      "checksum": "db60f48b9bc759222c39211f212699cf"
     },
     "R/app_preview.R": {
       "checksum": "476efd162738fd529e37c01de86adb87"
     },
     "R/app_reportes.R": {
-      "checksum": "3def22d902106ef1e523c25a0fab5ff5"
+      "checksum": "27c52a963110b8edab32c05bbbb2d1ff"
     },
     "R/app_server.R": {
-      "checksum": "85a7d4039a96fb27c1652ba5024d576e"
+      "checksum": "5e0d628b775e3f3a5547eb51fe14facf"
     },
     "R/calculos.R": {
-      "checksum": "0c3e164b508e4af403c88f6757a77969"
+      "checksum": "eeb84d5e7763b56ea5147aab48be8b99"
     },
     "R/configurar.R": {
-      "checksum": "636d978c8dacd0de83cbe43c4a9788d4"
+      "checksum": "1f750ebebc9d4ad751a4ea13bc017aa6"
     },
     "R/datos.R": {
-      "checksum": "b456f0c4f3a227010104b2526ec5edf6"
+      "checksum": "debf0f90268be8e99c2d5b3d69ae7901"
     },
     "R/equivalencias.R": {
       "checksum": "ff0245f8dc6fb7cc16a342bc56aeae8d"
@@ -1919,19 +1919,19 @@
       "checksum": "bb2bb7c97a049d032a1e0764957b468b"
     },
     "R/graficos.R": {
-      "checksum": "d074c6db7bd46a5812de8be6a1589f2e"
+      "checksum": "c2010b14b78e4a46a7825cf2d322f6fe"
     },
     "R/ui/app_ui.R": {
       "checksum": "37e893f8e7ea5b3eba6bbfb82afe9fae"
     },
     "R/ui/canales.R": {
-      "checksum": "d4b0c54dbbad65ae7ab788a3212dbfa2"
+      "checksum": "02d05002f099398ad493b39b286edd47"
     },
     "R/ui/generar.R": {
       "checksum": "ad107c103ea7c84620291fc08fcca48c"
     },
     "R/ui/opciones.R": {
-      "checksum": "cfc10f841d606561c71f764e163eccc6"
+      "checksum": "166f03fa2ca1e03c43792b3971f799a2"
     },
     "R/ui/periodos.R": {
       "checksum": "465e8d4aac0af1db42de6d88c3204c03"
@@ -1940,7 +1940,7 @@
       "checksum": "7a5240260fa6f19e681ddf8761949ef0"
     },
     "README.md": {
-      "checksum": "47fcf4b66ca4b7d471e64f55c4780063"
+      "checksum": "a968c2f1cc4e194c745da333c5e65280"
     },
     "www/color-picker.js": {
       "checksum": "30130205c4ad330aad4c2ee3cf912522"

@@ -35,8 +35,7 @@ seleccionar_corte <- function(d, variable, dimension, q, reporte,
   x <- x[presente(x[[dimension]]), , drop = FALSE]
   if (!nrow(x)) return(NULL)
   x$categoria <- trimws(x[[dimension]])
-  campos_puntaje <- c("Cost", "Activity", "Split_Incremental", "CPMs",
-                      "perc_activity", "Effectiveness_index", "Efficiency_index", "Split_ROI")
+  campos_puntaje <- unique(c(metricas, metricas_de(x)))
   elegidas <- lapply(split(x, x$categoria), function(z) {
     puntaje <- rowSums(!is.na(z[, campos_puntaje, drop = FALSE]))
     z <- z[puntaje == max(puntaje), , drop = FALSE]
@@ -104,6 +103,12 @@ aplicar_ajustes_manuales <- function(tab, ajustes, nombre, trimestres) {
 extraer_reporte <- function(nombre, datos, config_reportes, config_trimestres,
                             equivalencias, estilo) {
   cfg <- config_reportes[config_reportes$reporte == nombre, , drop = FALSE]
+  metricas_extra <- unique(unlist(lapply(datos, function(d) setdiff(metricas_de(d), metricas))))
+  faltan_metricas <- setdiff(estilo$metricas, c(metricas, metricas_extra))
+  if (!estilo$solo_tabla && length(faltan_metricas)) {
+    stop("No se encontraron estas métricas en los Excel: ",
+         paste(faltan_metricas, collapse = ", "), call. = FALSE)
+  }
   tabla_lista <- list(); grafica_lista <- list()
   for (q in names(datos)) for (i in seq_len(nrow(cfg))) {
     fila <- cfg[i, , drop = FALSE]
@@ -115,7 +120,7 @@ extraer_reporte <- function(nombre, datos, config_reportes, config_trimestres,
       if (!nrow(t)) t <- NULL
     }
     if (!is.null(t)) {
-      t <- aplicar_nombres(t, fila, equivalencias)
+      if (!isTRUE(estilo$mantener_nombres_origen)) t <- aplicar_nombres(t, fila, equivalencias)
       if (length(estilo$renombrar_categorias)) {
         cambios <- match(t$categoria, names(estilo$renombrar_categorias))
         usar <- !is.na(cambios)
@@ -149,7 +154,7 @@ extraer_reporte <- function(nombre, datos, config_reportes, config_trimestres,
         if (!nrow(g)) g <- NULL
       }
       if (!is.null(g)) {
-        g <- aplicar_nombres(g, fila, equivalencias)
+        if (!isTRUE(estilo$mantener_nombres_origen)) g <- aplicar_nombres(g, fila, equivalencias)
         if (estilo$agrupacion_grafica == "fuente") {
           g$categoria <- paste(fila$variable, g$categoria, sep = " | ")
         }
@@ -160,7 +165,8 @@ extraer_reporte <- function(nombre, datos, config_reportes, config_trimestres,
           actividad = g$Activity, inversion = g$Cost,
           ingreso = g$Split_Incremental, porcentaje = g$perc_activity, cpm = g$CPMs,
           efectividad = g$Effectiveness_index, eficiencia = g$Efficiency_index,
-          roi = g$Split_ROI, stringsAsFactors = FALSE)
+          roi = g$Split_ROI, g[, metricas_extra, drop = FALSE],
+          stringsAsFactors = FALSE, check.names = FALSE)
       }
     }
   }

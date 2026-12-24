@@ -24,15 +24,31 @@ dimensiones <- c("Format", "Platform", "Branding", "Tactic", "Initiative", "Devi
                 "Objective", "Event", "Objective_Tactic", "Objective_Platform")
 metricas <- c("Cost", "Activity", "Split_Incremental", "Split_ROI", "CPMs",
               "perc_activity", "Effectiveness_index", "Efficiency_index")
-columnas <- c("MainModelVariableName", "Quarter", dimensiones, metricas)
+columnas_base <- c("MainModelVariableName", "Quarter", "Cost", "Activity",
+                  "Split_Incremental")
+columnas_control <- c("MainModelVariableName", "Quarter", "Update",
+                     "variable_original", "quarter_normalizado")
 
-# Los cortes pueden variar de un libro a otro. Las métricas y columnas de
-# control no son categorías para partir una tabla o gráfica.
+metricas_de <- function(d) {
+  posibles <- setdiff(names(d), c(columnas_control, dimensiones))
+  conocidas <- intersect(metricas, posibles)
+  otras <- setdiff(posibles, conocidas)
+  numericas <- otras[vapply(otras, function(campo) {
+    valores <- d[[campo]]
+    valores <- valores[presente(valores)]
+    valores <- valores[!valores %in% c("NA", "#N/A", "#NUM!", "#DIV/0!", "#VALUE!")]
+    length(valores) > 0L && all(!is.na(numero(valores)))
+  }, logical(1))]
+  c(conocidas, numericas)
+}
+
 dimensiones_de <- function(d) {
-  excluir <- c("MainModelVariableName", "Quarter", "Channel", "Update",
-               "ROIs", "perc_contribution", "perc_spend", metricas,
-               "variable_original", "quarter_normalizado")
-  setdiff(names(d), excluir)
+  posibles <- setdiff(names(d), c(columnas_control, metricas_de(d)))
+  posibles[vapply(posibles, function(campo) {
+    valores <- trimws(as.character(d[[campo]]))
+    variable <- trimws(as.character(d$MainModelVariableName))
+    any(presente(valores) & !(presente(variable) & valores == variable))
+  }, logical(1))]
 }
 
 validar_configuracion <- function(config_trimestres, config_reportes) {
@@ -53,7 +69,12 @@ validar_configuracion <- function(config_trimestres, config_reportes) {
   }
   validas <- unique(c("(filas)", unlist(lapply(seq_len(nrow(config_trimestres)), function(i) {
     d <- read_excel(config_trimestres$archivo[i], sheet = config_trimestres$hoja[i],
-                    n_max = 0, .name_repair = "minimal")
+                    col_types = "text", .name_repair = "minimal")
+    faltan <- setdiff(columnas_base, names(d))
+    if (length(faltan)) {
+      stop("Faltan columnas en ", basename(config_trimestres$archivo[i]), ": ",
+           paste(faltan, collapse = ", "), call. = FALSE)
+    }
     dimensiones_de(d)
   }))))
   if (any(!config_reportes$tabla %in% validas) ||
@@ -89,17 +110,18 @@ cargar_datos <- function(config_trimestres, alias_variables) {
     }
     d <- as.data.frame(read_excel(archivo, sheet = hoja, col_types = "text",
                                          .name_repair = "minimal"), stringsAsFactors = FALSE)
-    faltan <- setdiff(c("MainModelVariableName", "Quarter", "Cost", "Activity",
-                       "Split_Incremental"), names(d))
+    faltan <- setdiff(columnas_base, names(d))
     if (length(faltan)) {
       stop(sprintf("Faltan columnas en %s / %s: %s", archivo, hoja,
                    paste(faltan, collapse = ", ")), call. = FALSE)
     }
+    campos_numericos <- metricas_de(d)
     for (v in setdiff(c(dimensiones, metricas), names(d))) d[[v]] <- NA_character_
     d <- d[presente(d$MainModelVariableName) & d$MainModelVariableName != "MainModelVariableName", , drop = FALSE]
     d$variable_original <- d$MainModelVariableName
-    coincidencias <- vapply(alias_variables$patron, function(p) grepl(p, d$variable_original),
-                            logical(nrow(d)))
+    coincidencias <- matrix(
+      vapply(alias_variables$patron, function(p) grepl(p, d$variable_original),
+             logical(nrow(d))), nrow = nrow(d), ncol = nrow(alias_variables))
     if (any(rowSums(coincidencias) > 1L)) {
       stop(sprintf("Los alias de variables se superponen en %s.", archivo), call. = FALSE)
     }
@@ -107,7 +129,7 @@ cargar_datos <- function(config_trimestres, alias_variables) {
       d$MainModelVariableName[coincidencias[, j]] <- alias_variables$canonico[j]
     }
     d$quarter_normalizado <- normalizar_quarter(d$Quarter)
-    for (v in metricas) d[[v]] <- numero(d[[v]])
+    for (v in union(metricas, campos_numericos)) d[[v]] <- numero(d[[v]])
     assign(clave, d, envir = cache)
     d
   }
@@ -118,6 +140,10 @@ cargar_datos <- function(config_trimestres, alias_variables) {
     if (!nrow(d)) stop(sprintf("El archivo/hoja de %s no tiene filas de ese Q.", q), call. = FALSE)
     d
   })
+  adicionales <- unique(unlist(lapply(datos, function(d) setdiff(metricas_de(d), metricas))))
+  if (length(adicionales)) for (i in seq_along(datos)) {
+    for (campo in setdiff(adicionales, names(datos[[i]]))) datos[[i]][[campo]] <- NA_real_
+  }
   names(datos) <- config_trimestres$quarter
   datos
 }

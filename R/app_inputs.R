@@ -50,20 +50,22 @@ cortes_de_canal <- function(datos, variable) {
 canales_del_excel <- function(datos) {
   if (is.null(datos)) return(list())
   variables <- unique(unlist(lapply(datos, function(d) d$MainModelVariableName)))
-  existentes <- vapply(canales[canales_base], function(x) x$variable, character(1))
-  nuevos <- setdiff(variables[presente(variables)], existentes)
-  setNames(lapply(nuevos, function(variable) {
+  variables <- variables[presente(variables)]
+  setNames(lapply(variables, function(variable) {
     filas <- lapply(datos, function(d) d[d$MainModelVariableName == variable, , drop = FALSE])
     etiquetas <- unlist(lapply(filas, function(d) {
       if ("VariableName" %in% names(d)) d$VariableName else character(0)
     }))
     etiquetas <- etiquetas[presente(etiquetas)]
-    actividad <- if (any(grepl("clicks", etiquetas, ignore.case = TRUE))) "Clicks"
-      else if (any(grepl("impressions", etiquetas, ignore.case = TRUE))) "Impressions"
-      else "Activity"
+    etiquetas <- trimws(sub("^.*[[:space:]]", "", etiquetas))
+    actividad <- if (length(etiquetas)) names(sort(table(etiquetas), decreasing = TRUE))[1]
+      else {
+        conocidos <- Filter(function(x) identical(x$variable, variable), canales)
+        if (length(conocidos)) conocidos[[1]]$actividad else "Activity"
+      }
     canal(carpeta = paste0("canal_", slug(variable)), variable = variable,
           tabla = "", grafica = "", actividad = actividad,
           color = "#414141", titulo = paste("Results for", variable),
           etiqueta_fila = "Category")
-  }), nuevos)
+  }), variables)
 }

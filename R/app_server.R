@@ -13,13 +13,10 @@ app_server <- function(input, output, session) {
   error_datos <- reactiveVal(NULL)
   slots <- reactiveVal(integer(0))
   selecciones <- reactiveVal(list())
-  bases_app <- reactive(c(canales, canales_del_excel(catalogo_inputs())))
-  canales_base_app <- reactive({
-    bases <- bases_app()
-    names(bases)[!duplicated(vapply(bases, function(x) x$variable, character(1)))]
-  })
+  bases_app <- reactive(canales_del_excel(catalogo_inputs()))
+  canales_base_app <- reactive(names(bases_app()))
   canales_disponibles <- reactive(c(bases_app(), creados_canales()))
-  combinaciones_disponibles <- reactive(c(combinaciones, creadas_combinaciones()))
+  combinaciones_disponibles <- reactive(creadas_combinaciones())
 
   ruta_periodo <- function(i) {
     f <- req(fuentes())
@@ -46,6 +43,13 @@ app_server <- function(input, output, session) {
                        nombre = archivos$name, ruta = rutas))
     selecciones(list())
     slots(seq_len(nrow(archivos)))
+    creados_canales(list())
+    creadas_combinaciones(list())
+    ediciones_reportes(list())
+    firmas_reportes(list())
+    edicion_previa(NULL)
+    updateSelectizeInput(session, "reportes", choices = character(0),
+                         selected = character(0))
   })
 
   guardar_selecciones <- function() {
@@ -215,6 +219,45 @@ app_server <- function(input, output, session) {
     cortes <- cortes_actuales()
     if (!length(cortes)) "Sube los Excel y elige un canal para ver sus cortes disponibles."
     else paste(length(cortes), "cortes encontrados en los Excel cargados.")
+  })
+
+  metricas_actuales <- reactive({
+    datos <- catalogo_inputs()
+    if (is.null(datos)) return(character(0))
+    tipo <- input$nuevo_tipo
+    nombres <- switch(tipo,
+      canal = input$nuevo_base,
+      suma_canales = input$combo_canales,
+      combinacion = input$nuevo_miembros,
+      character(0))
+    nombres <- nombres[presente(nombres)]
+    bases <- canales_disponibles()
+    nombres <- intersect(nombres, names(bases))
+    if (!length(nombres)) return(character(0))
+    variables <- unique(vapply(bases[nombres], function(x) x$variable, character(1)))
+    por_variable <- lapply(variables, function(variable) {
+      filas <- lapply(datos, function(d) d[d$MainModelVariableName == variable, , drop = FALSE])
+      filas <- Filter(function(d) nrow(d) > 0L, filas)
+      if (!length(filas)) return(character(0))
+      campos <- unique(unlist(lapply(filas, metricas_de)))
+      campos[vapply(campos, function(campo) {
+        any(vapply(filas, function(d) {
+          campo %in% names(d) && any(is.finite(d[[campo]]))
+        }, logical(1)))
+      }, logical(1))]
+    })
+    if (!length(por_variable)) character(0) else Reduce(intersect, por_variable)
+  })
+
+  observe({
+    campos <- metricas_actuales()
+    opciones <- c("Selecciona" = "", etiquetar_metricas(campos))
+    for (i in seq_len(3)) {
+      id <- paste0("nueva_metrica_", i)
+      actual <- input[[id]]
+      updateSelectInput(session, id, choices = opciones,
+                        selected = if (!is.null(actual) && actual %in% campos) actual else "")
+    }
   })
 
   output$combo_cortes <- renderUI({
@@ -553,7 +596,7 @@ app_server <- function(input, output, session) {
   output$preview_grafica_datos <- renderDT({
     previa <- previa_editada()
     req(is.null(previa$error), !is.null(previa$reporte$grafica))
-    columnas <- columnas_grafica_editables()
+    columnas <- columnas_grafica_editables(previa$reporte$grafica)
     datatable(previa$reporte$grafica[, columnas], rownames = FALSE,
               selection = "single",
               editable = list(target = "cell", disable = list(columns = 0)),
@@ -943,7 +986,7 @@ app_server <- function(input, output, session) {
     z <- req(activa())
     nombre <- req(input$vista)
     grafica <- req(z$detalle[[nombre]]$grafica)
-    columnas <- columnas_grafica_editables()
+    columnas <- columnas_grafica_editables(grafica)
     datatable(grafica[, columnas], rownames = FALSE, selection = "single",
               editable = list(target = "cell", disable = list(columns = 0)),
               options = list(pageLength = 10, scrollX = TRUE, dom = "tip"))

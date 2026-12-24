@@ -14,11 +14,9 @@ paleta_q <- function(color, n = 3L) {
 }
 
 validar_estilo <- function(x, nombre) {
-  disponibles <- c("Cost", "Activity", "Split_Incremental", "Split_ROI",
-                   "CPMs", "perc_activity", "Effectiveness_index", "Efficiency_index")
   if (length(x$metricas_grafica) != 3 || anyDuplicated(x$metricas_grafica) ||
-      any(!x$metricas_grafica %in% disponibles)) {
-    stop(nombre, ": metricas_grafica necesita tres métricas diferentes del Excel.", call. = FALSE)
+      any(!presente(x$metricas_grafica))) {
+    stop(nombre, ": elige tres métricas diferentes para la gráfica.", call. = FALSE)
   }
   if (length(x$color) != 1L || is.na(x$color) ||
       !grepl("^#[0-9A-Fa-f]{6}$", x$color)) {
@@ -69,7 +67,8 @@ armar_configuracion <- function(periodos, canales, combinaciones, reportes_a_gen
       ajustes_manuales = vista$ajustes_manuales,
       sumar_categorias = isTRUE(vista$sumar_categorias),
       solo_tabla = isTRUE(vista$solo_tabla),
-      renombrar_categorias = vista$renombrar_categorias
+      renombrar_categorias = vista$renombrar_categorias,
+      mantener_nombres_origen = isTRUE(vista$mantener_nombres_origen)
     )
 
     actividades <- vapply(canales[miembros], function(x) x$actividad, character(1))

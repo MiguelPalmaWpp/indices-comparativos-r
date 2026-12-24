@@ -17,30 +17,17 @@ validar_color_reporte <- function(color) {
 
 crear_canal_personalizado <- function(base, nombre, titulo, color, tabla, grafica,
                                      metricas = NULL, bases = canales) {
-  vista <- bases[[base]]
-  if (is.null(vista)) stop("El canal de partida no existe.", call. = FALSE)
+  fuente <- bases[[base]]
+  if (is.null(fuente)) stop("El canal de partida no existe.", call. = FALSE)
   if (!nzchar(tabla)) stop("Elige un corte para la tabla.", call. = FALSE)
-  if (is.null(metricas)) metricas <- vista$metricas_grafica
-  vista$carpeta <- paste0("personalizado_", slug(nombre))
-  vista$titulo <- if (nzchar(trimws(titulo))) trimws(titulo) else nombre
-  vista$etiqueta_fila <- if (tabla == "(filas)") "Channel" else tabla
-  vista$color <- validar_color_reporte(color)
-  vista$tabla <- tabla
-  vista$grafica <- grafica
-  vista$metricas_grafica <- metricas
-  vista$filas <- NULL
-  vista$categorias_grafica <- NULL
-  vista$nombre_fijo <- ""
-  vista$agrupacion_grafica <- switch(grafica,
-                                    "Objective_Tactic" = "objective_tactic",
-                                    "Branding_Platform_Device" = "search",
-                                    "")
-  if ("Objective_Tactic" %in% c(tabla, grafica)) {
-    vista$excluir_unknown <- TRUE
-    vista$excluir_lead_gen <- TRUE
-    vista$porcentaje_conjunto <- TRUE
-  }
-  vista
+  if (is.null(metricas)) metricas <- fuente$metricas_grafica
+  canal(carpeta = paste0("personalizado_", slug(nombre)),
+        variable = fuente$variable, actividad = fuente$actividad,
+        tabla = tabla, grafica = grafica,
+        titulo = if (nzchar(trimws(titulo))) trimws(titulo) else nombre,
+        etiqueta_fila = if (tabla == "(filas)") "Channel" else tabla,
+        color = validar_color_reporte(color), metricas_grafica = metricas,
+        mantener_nombres_origen = TRUE)
 }
 
 crear_combinacion_personalizada <- function(nombre, titulo, color, miembros,

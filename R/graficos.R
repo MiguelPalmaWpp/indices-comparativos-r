@@ -22,11 +22,20 @@ titulos_metricas <- c(Cost = "Investment", Activity = "Activity",
   Split_Incremental = "Incremental Revenue", Split_ROI = "Revenue ROI",
   CPMs = "CPM", perc_activity = "Activity Share",
   Effectiveness_index = "Effectiveness", Efficiency_index = "Efficiency")
+columna_metrica <- function(campo) {
+  if (campo %in% names(columnas_metricas)) unname(columnas_metricas[campo]) else campo
+}
+titulo_metrica <- function(campo) {
+  if (campo %in% names(titulos_metricas)) unname(titulos_metricas[campo])
+  else gsub("_", " ", campo, fixed = TRUE)
+}
 formato_metrica <- function(campo, valor) {
   switch(campo, Cost = fmt_k(valor), Activity = fmt_m(valor),
     Split_Incremental = fmt_dinero_m(valor), Split_ROI = fmt_roi(valor),
     CPMs = fmt_cpm(valor), perc_activity = fmt_porcentaje(valor),
-    Effectiveness_index = fmt_indice(valor), Efficiency_index = fmt_indice(valor))
+    Effectiveness_index = fmt_indice(valor), Efficiency_index = fmt_indice(valor),
+    ifelse(visible(valor, decimales = 2),
+           formatC(valor, format = "fg", digits = 3, big.mark = ","), ""))
 }
 # Los PNG tienen aproximadamente el doble de píxeles que las referencias.
 # Esta escala conserva el tamaño aparente de la tipografía al insertarlos en diapositivas.
@@ -98,9 +107,10 @@ medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos) {
   grupo_px <- if (nzchar(modo)) 34 else 0
   detalle_px <- max(145, min(240, 10 * max(nchar(lineas))))
 
-  titulos <- c(estilo$titulo_costo, titulos_metricas[metricas_panel[2:3]])
+  titulos <- vapply(metricas_panel, titulo_metrica, character(1))
+  if (metricas_panel[1] == "CPMs") titulos[1] <- estilo$titulo_costo
   largo_valor <- vapply(metricas_panel, function(campo) {
-    max(nchar(formato_metrica(campo, gra[[columnas_metricas[campo]]])))
+    max(nchar(formato_metrica(campo, gra[[columna_metrica(campo)]])))
   }, numeric(1))
   panel_px <- pmax(250, 13 * nchar(titulos) + 28, 180 + 12 * largo_valor)
 
@@ -211,7 +221,7 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
     z <- gra[gra$categoria == categoria, , drop = FALSE]
     etiquetas <- c(fmt_m(z$actividad), fmt_porcentaje(z$porcentaje), fmt_roi(z$roi))
     for (campo in metricas_panel) {
-      etiquetas <- c(etiquetas, formato_metrica(campo, z[[columnas_metricas[campo]]]))
+      etiquetas <- c(etiquetas, formato_metrica(campo, z[[columna_metrica(campo)]]))
     }
     any(nzchar(etiquetas))
   }, logical(1))]
@@ -273,7 +283,7 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
   for (p in seq_len(3)) {
     b <- paneles[[p]]
     titulo <- if (metricas_panel[p] == "CPMs") r$estilo$titulo_costo else
-      titulos_metricas[metricas_panel[p]]
+      titulo_metrica(metricas_panel[p])
     txt(titulo, mean(b), y_titulo, tam_titulo_panel,
         "#444444", "Arial", "bold")
   }
@@ -290,7 +300,7 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
   grid.lines(x = c(izq_centro, der_centro), y = c(y_body, y_body),
                    gp = gpar(col = gris_linea, lwd = 0.7))
   maximos <- vapply(metricas_panel, function(campo) {
-    z <- gra[[columnas_metricas[campo]]]
+    z <- gra[[columna_metrica(campo)]]
     if (all(!is.finite(z))) 1 else max(z[is.finite(z)])
   }, numeric(1))
   maximos[!is.finite(maximos) | maximos <= 0] <- 1
@@ -338,7 +348,7 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
         "#444444", just = "right")
     for (p in seq_len(3)) {
       campo <- metricas_panel[p]
-      met <- columnas_metricas[campo]
+      met <- columna_metrica(campo)
       b <- paneles[[p]]
       for (j in seq_len(n_q)) {
         z <- gra[gra$quarter == config_trimestres$quarter[j] & gra$categoria == categorias[i], , drop = FALSE]

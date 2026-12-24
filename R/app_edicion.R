@@ -54,9 +54,12 @@ editar_celda_tabla <- function(tabla, info) {
   tabla
 }
 
-columnas_grafica_editables <- function() {
-  c("quarter", "categoria", "actividad", "porcentaje", "inversion",
-    "ingreso", "cpm", "efectividad", "eficiencia", "roi")
+columnas_grafica_editables <- function(grafica = NULL) {
+  base <- c("quarter", "categoria", "actividad", "porcentaje", "inversion",
+            "ingreso", "cpm", "efectividad", "eficiencia", "roi")
+  if (is.null(grafica)) return(base)
+  otras <- setdiff(names(grafica), c(base, "fuente"))
+  c(base, otras[vapply(grafica[otras], is.numeric, logical(1))])
 }
 
 validar_grafica_editada <- function(grafica, trimestres) {
@@ -72,7 +75,7 @@ validar_grafica_editada <- function(grafica, trimestres) {
   if (anyDuplicated(paste(grafica$quarter, grafica$categoria))) {
     stop("Hay categorias repetidas en un mismo Q de la grafica.", call. = FALSE)
   }
-  campos <- setdiff(columnas_grafica_editables(), c("quarter", "categoria"))
+  campos <- setdiff(columnas_grafica_editables(grafica), c("quarter", "categoria"))
   if (any(is.infinite(as.matrix(grafica[campos])))) {
     stop("Los valores de la grafica deben ser finitos o vacios.", call. = FALSE)
   }
@@ -80,7 +83,7 @@ validar_grafica_editada <- function(grafica, trimestres) {
 }
 
 editar_celda_grafica <- function(grafica, info) {
-  columnas <- columnas_grafica_editables()
+  columnas <- columnas_grafica_editables(grafica)
   fila <- info$row
   columna <- info$col + 1L
   if (fila < 1L || fila > nrow(grafica) || columna < 2L ||

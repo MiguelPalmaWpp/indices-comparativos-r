@@ -16,7 +16,8 @@ Si cualquier canal no tiene valor en la columna del corte elegido para un Q, ese
 
 La app no tiene nombres de Excel ni periodos fijos. Cada corrida guarda los archivos subidos y la selección de `Quarter` que hiciste. Las etiquetas `AAAAQn` se muestran como `Qn AAAA`; cualquier otro texto se conserva como viene del Excel. No se impone un orden cronológico.
 
-Los canales nuevos se toman de `MainModelVariableName`. La app muestra los cortes que realmente tienen datos en las columnas del libro; no exige que todos los Excel tengan las mismas columnas. Para calcular un reporte sí necesita `MainModelVariableName`, `Quarter`, `Cost`, `Activity` y `Split_Incremental`. Si falta una de ellas, la app muestra el error debajo de las tarjetas de periodos.
+Los canales se toman de `MainModelVariableName`. La app muestra los cortes con valores de texto y las métricas numéricas que encuentra para el canal elegido; no exige que todos los Excel tengan las mismas columnas opcionales. Una vista nueva no hereda filtros ni categorías fijas de las referencias históricas. Para calcular la tabla sí necesita `MainModelVariableName`, `Quarter`, `Cost`, `Activity` y `Split_Incremental`. Si falta una de ellas, la app muestra el error debajo de las tarjetas de periodos.
+Al subir un conjunto nuevo de libros, el constructor limpia las vistas pendientes de los archivos anteriores. Los reportes ya exportados permanecen en su carpeta de corrida.
 
 En RStudio local, los botones **Guardar** copian los PNG, CSV y ZIP directamente a la carpeta **Descargas** de este equipo, incluso en Viewer. Si un nombre ya existe, el archivo nuevo recibe una marca de tiempo. En Posit Connect, los botones **Descargar** transfieren los archivos mediante el navegador. Usa **Abrir carpeta de archivos** en Resultados para acceder a una corrida local sin volver a generarla. Las corridas locales permanecen en `outputs/`; en Connect se guardan temporalmente durante la ejecución de la app.
 
@@ -88,7 +89,7 @@ un canal existente, usa `otra_vista("OLV", tabla = "OLV_Feature", grafica = "OLV
 - `carpeta`: subcarpeta donde se guardan las tablas y gráficas del canal. Las vistas de un mismo canal comparten carpeta; las combinaciones pueden tener una propia.
 - `tabla` y `grafica`: columnas de desglose (*breakouts*), como `Platform`, `Initiative` u `Objective`. Consulta `catalogo_granularidades.csv` en la carpeta de la última ejecución. Un valor vacío en `grafica` omite las barras de ese canal.
 - `actividad`: nombre visible de la columna `Activity` del Excel, por ejemplo Impressions o Clicks.
-- `metricas_grafica`: tres campos, en el orden de los tres paneles centrales. Admite `Cost`, `Activity`, `Split_Incremental`, `Split_ROI`, `CPMs`, `perc_activity`, `Effectiveness_index` y `Efficiency_index`.
+- `metricas_grafica`: tres campos numéricos, en el orden de los tres paneles centrales. La app ofrece los que aparecen en los Excel cargados. Los campos habituales (`Cost`, `Activity`, `Split_Incremental`, `Split_ROI`, `CPMs`, `perc_activity`, `Effectiveness_index` y `Efficiency_index`) conservan sus formatos de presentación.
 - `color`: tono base del canal. El código deriva tonos claros y oscuros según la cantidad de Q elegidos. El color base también aparece en los encabezados y totales de la tabla.
 - `filas` y `categorias_grafica`: orden opcional de las categorías. `nombre_fijo` permite dar un nombre común cuando un corte produce una sola fila.
 
