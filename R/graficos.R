@@ -18,13 +18,17 @@ elegir_escala <- function(valores) {
 }
 escalas_reporte <- function(r) {
   campos <- c("inversion", "actividad", "ingreso")
-  vapply(campos, function(campo) {
+  escalas <- vapply(campos, function(campo) {
     valores <- unlist(lapply(list(r$tabla, r$grafica, r$totales), function(datos) {
       if (is.null(datos) || !campo %in% names(datos)) return(numeric(0))
       datos[[campo]]
     }), use.names = FALSE)
     elegir_escala(valores)
   }, numeric(1))
+  if (!is.null(r$estilo$escala_actividad)) {
+    escalas["actividad"] <- r$estilo$escala_actividad
+  }
+  escalas
 }
 numero_escalado <- function(valor, escala, decimales = 1) {
   numero <- valor / escala
@@ -34,13 +38,13 @@ numero_escalado <- function(valor, escala, decimales = 1) {
   }
   sufijo <- if (escala == 1e6) "M" else "K"
   if (round(numero, decimales) == 0) return(paste0(numero_corto(numero), sufijo))
-  paste0(sprintf(paste0("%.", decimales, "f"), numero), sufijo)
+  paste0(formatC(numero, format = "f", digits = decimales, big.mark = ","), sufijo)
 }
 fmt_k <- function(x, escala = elegir_escala(x)) formatear_valores(x, function(valor) {
   paste0("$", numero_escalado(valor, escala, if (escala == 1e3) 0 else 1))
 })
-fmt_m <- function(x, escala = elegir_escala(x)) formatear_valores(x, function(valor) {
-  numero_escalado(valor, escala)
+fmt_m <- function(x, escala = elegir_escala(x), decimales = 1) formatear_valores(x, function(valor) {
+  numero_escalado(valor, escala, decimales)
 })
 fmt_dinero_m <- function(x, escala = elegir_escala(x)) {
   etiqueta <- fmt_m(x, escala)
@@ -83,12 +87,12 @@ titulo_metrica <- function(campo) {
   if (campo %in% names(titulos_metricas)) unname(titulos_metricas[campo])
   else gsub("_", " ", campo, fixed = TRUE)
 }
-formato_metrica <- function(campo, valor, escalas = NULL) {
+formato_metrica <- function(campo, valor, escalas = NULL, decimales_actividad = 1) {
   if (is.null(escalas)) escalas <- c(inversion = elegir_escala(valor),
                                     actividad = elegir_escala(valor),
                                     ingreso = elegir_escala(valor))
   switch(campo, Cost = fmt_k(valor, escalas["inversion"]),
-    Activity = fmt_m(valor, escalas["actividad"]),
+    Activity = fmt_m(valor, escalas["actividad"], decimales_actividad),
     Split_Incremental = fmt_dinero_m(valor, escalas["ingreso"]), Split_ROI = fmt_roi(valor),
     CPMs = fmt_cpm(valor), perc_activity = fmt_porcentaje(valor),
     Effectiveness_index = fmt_indice(valor), Efficiency_index = fmt_indice(valor),
@@ -177,7 +181,9 @@ medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos,
   lineas <- unlist(strsplit(etiquetas, "\n", fixed = TRUE))
   n_lineas <- lengths(strsplit(etiquetas, "\n", fixed = TRUE))
 
-  valores_lado <- c(fmt_m(gra$actividad, escalas["actividad"]), fmt_porcentaje(gra$porcentaje),
+  decimales_actividad <- if (is.null(estilo$decimales_actividad)) 1 else estilo$decimales_actividad
+  valores_lado <- c(fmt_m(gra$actividad, escalas["actividad"], decimales_actividad),
+                    fmt_porcentaje(gra$porcentaje),
                     fmt_roi(gra$roi))
   ancho_periodo <- max(108, medir_texto_px(periodos, 12.5) + 24,
                        medir_texto_px(valores_lado, 17) + 24)
@@ -189,7 +195,8 @@ medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos,
   titulos <- vapply(metricas_panel, titulo_metrica, character(1))
   if (metricas_panel[1] == "CPMs") titulos[1] <- estilo$titulo_costo
   ancho_valor <- vapply(metricas_panel, function(campo) {
-    valores <- formato_metrica(campo, gra[[columna_metrica(campo)]], escalas)
+    valores <- formato_metrica(campo, gra[[columna_metrica(campo)]],
+                              escalas, decimales_actividad)
     max(medir_texto_px(valores, 13))
   }, numeric(1))
   panel_px <- pmax(250, medir_texto_px(titulos, 20) + 36,
@@ -315,6 +322,7 @@ dibujar_tabla <- function(ruta, nombre, r, config_trimestres, periodos) {
 dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
   gra <- r$grafica; tot <- r$totales; meta <- r$meta
   escalas <- escalas_reporte(r)
+  decimales_actividad <- if (is.null(r$estilo$decimales_actividad)) 1 else r$estilo$decimales_actividad
   n_q <- nrow(config_trimestres)
   colores_q <- r$estilo$colores
   metricas_panel <- r$estilo$metricas
@@ -322,10 +330,11 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
   categorias <- unique(gra$categoria)
   categorias <- categorias[vapply(categorias, function(categoria) {
     z <- gra[gra$categoria == categoria, , drop = FALSE]
-    etiquetas <- c(fmt_m(z$actividad, escalas["actividad"]),
+    etiquetas <- c(fmt_m(z$actividad, escalas["actividad"], decimales_actividad),
                    fmt_porcentaje(z$porcentaje), fmt_roi(z$roi))
     for (campo in metricas_panel) {
-      etiquetas <- c(etiquetas, formato_metrica(campo, z[[columna_metrica(campo)]], escalas))
+      etiquetas <- c(etiquetas, formato_metrica(campo, z[[columna_metrica(campo)]],
+                                               escalas, decimales_actividad))
     }
     any(nzchar(etiquetas))
   }, logical(1))]
@@ -426,7 +435,8 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
         inversion <- sum(valor_grafica(z$inversion))
         ingreso <- sum(valor_grafica(z$ingreso))
         subtotal <- if (inversion > 0) ingreso / inversion else 0
-        txt(fmt_m(actividad, escalas["actividad"]), (ix0 + ix1) / 2, (y0 + y1) / 2, 10, "#555555")
+        txt(fmt_m(actividad, escalas["actividad"], decimales_actividad),
+            (ix0 + ix1) / 2, (y0 + y1) / 2, 10, "#555555")
         txt(fmt_roi(subtotal), (rx0 + rx1) / 2, (y0 + y1) / 2, 12, "#555555", face = "bold")
       }
     }
@@ -443,7 +453,8 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
       actividad <- if (nrow(z)) valor_grafica(z$actividad[1]) else 0
       porcentaje <- if (nrow(z)) valor_grafica(z$porcentaje[1]) else 0
       retorno <- if (nrow(z)) valor_grafica(z$roi[1]) else 0
-      txt(fmt_m(actividad, escalas["actividad"]), mean(c(ix0, ix1)), y1 - 0.25 * banda, 13, "#555555")
+      txt(fmt_m(actividad, escalas["actividad"], decimales_actividad),
+          mean(c(ix0, ix1)), y1 - 0.25 * banda, 13, "#555555")
       txt(fmt_porcentaje(porcentaje), mean(c(ix0, ix1)), y0 + 0.23 * banda, 13, "#666666")
       txt(fmt_roi(retorno), mean(c(rx0, rx1)), (y0 + y1) / 2, 17, "#555555")
     }
@@ -467,7 +478,7 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
           rect(b[1], b[1] + width, bar_y - bar_h / 2, bar_y + bar_h / 2,
                colores_q[j], line = NA)
         }
-        lab <- formato_metrica(campo, value, escalas)
+        lab <- formato_metrica(campo, value, escalas, decimales_actividad)
         txt(lab, b[1] + width + 6 / ancho, bar_y,
             if (denso) 10.5 else 12.5, "#222222", just = "left")
       }
