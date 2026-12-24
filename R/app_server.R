@@ -57,7 +57,7 @@ app_server <- function(input, output, session) {
       return()
     }
     if (length(actuales) >= 4L) {
-      showNotification("El limite es cuatro Q.", type = "error")
+      showNotification("El limite es cuatro periodos.", type = "error")
       return()
     }
     guardadas <- guardar_selecciones()
@@ -137,7 +137,7 @@ app_server <- function(input, output, session) {
       actual <- input[[id_q]]
       updateSelectInput(session, id_q, choices = q,
                         selected = if (length(actual) == 1L && actual %in% q) actual else q[1])
-      output[[id_estado]] <- renderText(paste("Q disponibles:", paste(q, collapse = ", ")))
+      output[[id_estado]] <- renderText(paste("Periodos disponibles:", paste(q, collapse = ", ")))
     })
   })
 
@@ -362,14 +362,14 @@ app_server <- function(input, output, session) {
 
   configuracion_periodos <- function() {
     n <- length(slots())
-    if (n < 1L || n > 4L) stop("Sube entre uno y cuatro Excel.", call. = FALSE)
+    if (n < 1L || n > 4L) stop("Selecciona entre uno y cuatro periodos.", call. = FALSE)
     valores <- lapply(seq_len(n), function(i) {
       q <- input[[paste0("quarter_", i)]]
       hoja <- input[[paste0("hoja_", i)]]
       origen <- input[[paste0("origen_", i)]]
       if (is.null(q) || is.null(hoja) || is.null(origen) ||
           !nzchar(q) || !nzchar(hoja)) {
-        stop(paste("Completa el archivo, hoja y Q de la tarjeta", i), call. = FALSE)
+        stop(paste("Completa el archivo, hoja y periodo de la tarjeta", i), call. = FALSE)
       }
       data.frame(quarter = trimws(q), archivo = ruta_periodo(i),
                  hoja = trimws(hoja))
@@ -836,7 +836,7 @@ app_server <- function(input, output, session) {
     z <- req(activa())
     showModal(modalDialog(
       title = "Agregar fila a la tabla",
-      selectInput("fila_q", "Trimestre", choices = z$trimestres$quarter),
+      selectInput("fila_q", "Periodo", choices = z$trimestres$quarter),
       textInput("fila_categoria", "Categoria"),
       numericInput("fila_inversion", "Inversion", value = 0, min = 0),
       numericInput("fila_actividad", "Actividad", value = 0, min = 0),

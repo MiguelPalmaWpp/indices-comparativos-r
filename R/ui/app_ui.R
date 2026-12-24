@@ -26,7 +26,7 @@ crear_ui <- function() {
             tags$span(class = "context-right", "1 a 4 periodos  \u00b7  Reportes a medida"))),
     tags$main(class = "app-workspace",
       div(class = "app-flow-title",
-          tags$span("01", class = "app-flow-number"), "Archivos y trimestres",
+          tags$span("01", class = "app-flow-number"), "Archivos y periodos",
           tags$span("\u2192", class = "app-flow-arrow"),
           tags$span("02", class = "app-flow-number"), "Dise\u00f1o y vista previa",
           tags$span("\u2192", class = "app-flow-arrow"),

@@ -2,14 +2,15 @@
 
 presente <- function(x) !is.na(x) & nzchar(trimws(as.character(x)))
 normalizar_quarter <- function(x) {
-  x <- gsub("[[:space:]_\\-]", "", toupper(as.character(x)))
-  x[is.na(x)] <- ""
-  out <- rep(NA_character_, length(x))
-  a <- grepl("^20[0-9]{2}Q[1-4]$", x)
-  b <- grepl("^Q[1-4]20[0-9]{2}$", x)
-  out[a] <- x[a]
-  out[b] <- paste0(substr(x[b], 3, 6), substr(x[b], 1, 2))
-  out
+  # Conserva cualquier etiqueta de Quarter; solo unifica los Q tradicionales.
+  etiqueta <- trimws(as.character(x))
+  etiqueta[is.na(x) | !nzchar(etiqueta)] <- NA_character_
+  compacto <- gsub("[[:space:]_\\-]", "", toupper(etiqueta))
+  a <- !is.na(compacto) & grepl("^20[0-9]{2}Q[1-4]$", compacto)
+  b <- !is.na(compacto) & grepl("^Q[1-4]20[0-9]{2}$", compacto)
+  etiqueta[a] <- compacto[a]
+  etiqueta[b] <- paste0(substr(compacto[b], 3, 6), substr(compacto[b], 1, 2))
+  etiqueta
 }
 numero <- function(x) {
   x <- trimws(as.character(x))
@@ -27,11 +28,11 @@ columnas <- c("MainModelVariableName", "Quarter", dimensiones, metricas)
 
 validar_configuracion <- function(config_trimestres, config_reportes) {
   if (nrow(config_trimestres) < 1L || nrow(config_trimestres) > 4L) {
-    stop("Seleccione entre uno y cuatro trimestres.", call. = FALSE)
+    stop("Seleccione entre uno y cuatro periodos.", call. = FALSE)
   }
   config_trimestres$quarter <- normalizar_quarter(config_trimestres$quarter)
   if (anyNA(config_trimestres$quarter) || anyDuplicated(config_trimestres$quarter)) {
-    stop("Los Q deben tener formato AAAAQn y ser diferentes.", call. = FALSE)
+    stop("Los periodos deben tener una etiqueta no vacia y ser diferentes.", call. = FALSE)
   }
   if (any(!file.exists(config_trimestres$archivo))) {
     stop("Faltan archivos: ", paste(config_trimestres$archivo[!file.exists(config_trimestres$archivo)],

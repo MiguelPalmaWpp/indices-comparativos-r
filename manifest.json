@@ -1892,7 +1892,7 @@
       "checksum": "ec25e41ca3bf429f33fcd256cf31c094"
     },
     "R/app_inputs.R": {
-      "checksum": "c32e1c8e38dcfea8981e21e567cb322c"
+      "checksum": "bd372d13f89afd700c2c3bb9d8e976ee"
     },
     "R/app_preview.R": {
       "checksum": "476efd162738fd529e37c01de86adb87"
@@ -1901,7 +1901,7 @@
       "checksum": "52ba4c994f0da80c47ba8d0ff5503ad9"
     },
     "R/app_server.R": {
-      "checksum": "14d262f523e488fb35e15c3695b1acae"
+      "checksum": "f354f296a98f6452c996bc4598f784fc"
     },
     "R/calculos.R": {
       "checksum": "3e68fd340731d0da1dd18c24f59ceea8"
@@ -1910,19 +1910,19 @@
       "checksum": "636d978c8dacd0de83cbe43c4a9788d4"
     },
     "R/datos.R": {
-      "checksum": "0a6e6ac541b6fb3dbd146062b8b767a1"
+      "checksum": "0ea93b5b7ea8330b0e3b9acba817155d"
     },
     "R/equivalencias.R": {
       "checksum": "ff0245f8dc6fb7cc16a342bc56aeae8d"
     },
     "R/exportar.R": {
-      "checksum": "88f1ae05e1544302ca7a05737dba43e1"
+      "checksum": "bb2bb7c97a049d032a1e0764957b468b"
     },
     "R/graficos.R": {
       "checksum": "d074c6db7bd46a5812de8be6a1589f2e"
     },
     "R/ui/app_ui.R": {
-      "checksum": "abea138f46f57dfeaa5319ad3c00bc6c"
+      "checksum": "37e893f8e7ea5b3eba6bbfb82afe9fae"
     },
     "R/ui/canales.R": {
       "checksum": "d4b0c54dbbad65ae7ab788a3212dbfa2"
@@ -1934,13 +1934,13 @@
       "checksum": "cfc10f841d606561c71f764e163eccc6"
     },
     "R/ui/periodos.R": {
-      "checksum": "46a468e8b2f926ca251690153846c6a6"
+      "checksum": "88989695c9be136a3838b49e392e3417"
     },
     "R/ui/resultados.R": {
       "checksum": "7a5240260fa6f19e681ddf8761949ef0"
     },
     "README.md": {
-      "checksum": "854292e08fc4a4ff8efa2021a0921c3d"
+      "checksum": "a6df8cc5b9998eabb303d79504fb33cd"
     },
     "www/color-picker.js": {
       "checksum": "30130205c4ad330aad4c2ee3cf912522"

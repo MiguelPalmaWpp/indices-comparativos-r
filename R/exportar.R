@@ -31,7 +31,7 @@ ejecutar_reportes <- function(periodos_config, canales_config,
   fuentes <- config_trimestres
   fuentes$archivo_original <- fuentes$archivo
   fuentes$archivo <- file.path(carpeta_inputs,
-                              paste0(seq_len(nrow(fuentes)), "_", fuentes$quarter, ".xlsx"))
+                              paste0(seq_len(nrow(fuentes)), "_", slug(fuentes$quarter), ".xlsx"))
   copiados <- file.copy(config_trimestres$archivo, fuentes$archivo,
                         overwrite = TRUE)
   if (!all(copiados)) stop("No se pudieron guardar los Excel de la corrida.", call. = FALSE)
@@ -61,7 +61,7 @@ ejecutar_reportes <- function(periodos_config, canales_config,
 
   etiquetas_periodos <- sub("^(20[0-9]{2})Q([1-4])$", "Q\\2 \\1",
                             config_trimestres$quarter)
-  etiqueta_q <- paste(config_trimestres$quarter, collapse = "_")
+  etiqueta_q <- paste(slug(config_trimestres$quarter), collapse = "_")
   resumen <- list()
   salidas <- list()
   detalle <- list()

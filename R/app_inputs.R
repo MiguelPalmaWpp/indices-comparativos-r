@@ -9,9 +9,9 @@ detectar_trimestres <- function(archivo, hoja) {
   if (!"Quarter" %in% names(d)) {
     stop("El Excel necesita una columna Quarter.", call. = FALSE)
   }
-  q <- sort(unique(normalizar_quarter(d$Quarter)))
+  q <- unique(normalizar_quarter(d$Quarter))
   q <- q[!is.na(q)]
-  if (!length(q)) stop("No se detectaron Q validos en la columna Quarter.", call. = FALSE)
+  if (!length(q)) stop("No se encontraron periodos en la columna Quarter.", call. = FALSE)
   q
 }
 
