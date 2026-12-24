@@ -16,8 +16,8 @@ validar_color_reporte <- function(color) {
 }
 
 crear_canal_personalizado <- function(base, nombre, titulo, color, tabla, grafica,
-                                     metricas = NULL) {
-  vista <- canales[[base]]
+                                     metricas = NULL, bases = canales) {
+  vista <- bases[[base]]
   if (is.null(vista)) stop("El canal de partida no existe.", call. = FALSE)
   if (!nzchar(tabla)) stop("Elige un corte para la tabla.", call. = FALSE)
   if (is.null(metricas)) metricas <- vista$metricas_grafica

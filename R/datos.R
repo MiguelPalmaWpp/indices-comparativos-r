@@ -26,6 +26,15 @@ metricas <- c("Cost", "Activity", "Split_Incremental", "Split_ROI", "CPMs",
               "perc_activity", "Effectiveness_index", "Efficiency_index")
 columnas <- c("MainModelVariableName", "Quarter", dimensiones, metricas)
 
+# Los cortes pueden variar de un libro a otro. Las métricas y columnas de
+# control no son categorías para partir una tabla o gráfica.
+dimensiones_de <- function(d) {
+  excluir <- c("MainModelVariableName", "Quarter", "Channel", "Update",
+               "ROIs", "perc_contribution", "perc_spend", metricas,
+               "variable_original", "quarter_normalizado")
+  setdiff(names(d), excluir)
+}
+
 validar_configuracion <- function(config_trimestres, config_reportes) {
   if (nrow(config_trimestres) < 1L || nrow(config_trimestres) > 4L) {
     stop("Seleccione entre uno y cuatro periodos.", call. = FALSE)
@@ -42,9 +51,13 @@ validar_configuracion <- function(config_trimestres, config_reportes) {
       any(!presente(config_reportes$variable))) {
     stop("config_reportes necesita al menos una fila con reporte y variable.", call. = FALSE)
   }
-  validas <- c(dimensiones, "(filas)")
+  validas <- unique(c("(filas)", unlist(lapply(seq_len(nrow(config_trimestres)), function(i) {
+    d <- read_excel(config_trimestres$archivo[i], sheet = config_trimestres$hoja[i],
+                    n_max = 0, .name_repair = "minimal")
+    dimensiones_de(d)
+  }))))
   if (any(!config_reportes$tabla %in% validas) ||
-      any(presente(config_reportes$grafica) & !config_reportes$grafica %in% dimensiones)) {
+      any(presente(config_reportes$grafica) & !config_reportes$grafica %in% validas)) {
     stop("Granularidad no válida. Use una columna de corte del Excel o '(filas)' para tabla.", call. = FALSE)
   }
   if (anyDuplicated(paste(config_reportes$reporte, config_reportes$variable))) {
@@ -76,11 +89,13 @@ cargar_datos <- function(config_trimestres, alias_variables) {
     }
     d <- as.data.frame(read_excel(archivo, sheet = hoja, col_types = "text",
                                          .name_repair = "minimal"), stringsAsFactors = FALSE)
-    faltan <- setdiff(columnas, names(d))
+    faltan <- setdiff(c("MainModelVariableName", "Quarter", "Cost", "Activity",
+                       "Split_Incremental"), names(d))
     if (length(faltan)) {
       stop(sprintf("Faltan columnas en %s / %s: %s", archivo, hoja,
                    paste(faltan, collapse = ", ")), call. = FALSE)
     }
+    for (v in setdiff(c(dimensiones, metricas), names(d))) d[[v]] <- NA_character_
     d <- d[presente(d$MainModelVariableName) & d$MainModelVariableName != "MainModelVariableName", , drop = FALSE]
     d$variable_original <- d$MainModelVariableName
     coincidencias <- vapply(alias_variables$patron, function(p) grepl(p, d$variable_original),
@@ -123,11 +138,14 @@ escribir_catalogos <- function(datos, output_dir) {
     d <- datos[[q]]
     do.call(rbind, lapply(unique(d$MainModelVariableName), function(variable) {
       x <- d[d$MainModelVariableName == variable, , drop = FALSE]
-      data.frame(quarter = q, variable = variable, granularidad = dimensiones,
-                 filas = vapply(dimensiones, function(dim) {
+      cortes <- dimensiones_de(x)
+      data.frame(quarter = q, variable = variable, granularidad = cortes,
+                 filas = vapply(cortes, function(dim) {
                    z <- x[presente(x[[dim]]), , drop = FALSE]
                    if (!nrow(z)) return(0L)
-                   sum(rowSums(do.call(cbind, lapply(z[setdiff(dimensiones, dim)], presente))) == 0L)
+                   otros <- setdiff(cortes, dim)
+                   if (!length(otros)) return(nrow(z))
+                   sum(rowSums(do.call(cbind, lapply(z[otros], presente))) == 0L)
                  }, integer(1)), stringsAsFactors = FALSE)
     }))
   }))

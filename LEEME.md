@@ -16,6 +16,8 @@ Si cualquier canal no tiene valor en la columna del corte elegido para un Q, ese
 
 La app no tiene nombres de Excel ni periodos fijos. Cada corrida guarda los archivos subidos y la selección de `Quarter` que hiciste. Las etiquetas `AAAAQn` se muestran como `Qn AAAA`; cualquier otro texto se conserva como viene del Excel. No se impone un orden cronológico.
 
+Los canales nuevos se toman de `MainModelVariableName`. La app muestra los cortes que realmente tienen datos en las columnas del libro; no exige que todos los Excel tengan las mismas columnas. Para calcular un reporte sí necesita `MainModelVariableName`, `Quarter`, `Cost`, `Activity` y `Split_Incremental`. Si falta una de ellas, la app muestra el error debajo de las tarjetas de periodos.
+
 En RStudio local, los botones **Guardar** copian los PNG, CSV y ZIP directamente a la carpeta **Descargas** de este equipo, incluso en Viewer. Si un nombre ya existe, el archivo nuevo recibe una marca de tiempo. En Posit Connect, los botones **Descargar** transfieren los archivos mediante el navegador. Usa **Abrir carpeta de archivos** en Resultados para acceder a una corrida local sin volver a generarla. Las corridas locales permanecen en `outputs/`; en Connect se guardan temporalmente durante la ejecución de la app.
 
 ## Publicar desde GitHub en Posit Connect

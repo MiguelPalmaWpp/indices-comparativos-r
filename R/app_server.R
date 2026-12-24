@@ -10,9 +10,15 @@ app_server <- function(input, output, session) {
   activa <- reactiveVal(NULL)
   error_generacion <- reactiveVal(NULL)
   fuentes <- reactiveVal(NULL)
+  error_datos <- reactiveVal(NULL)
   slots <- reactiveVal(integer(0))
   selecciones <- reactiveVal(list())
-  canales_disponibles <- reactive(c(canales, creados_canales()))
+  bases_app <- reactive(c(canales, canales_del_excel(catalogo_inputs())))
+  canales_base_app <- reactive({
+    bases <- bases_app()
+    names(bases)[!duplicated(vapply(bases, function(x) x$variable, character(1)))]
+  })
+  canales_disponibles <- reactive(c(bases_app(), creados_canales()))
   combinaciones_disponibles <- reactive(c(combinaciones, creadas_combinaciones()))
 
   ruta_periodo <- function(i) {
@@ -142,15 +148,29 @@ app_server <- function(input, output, session) {
   })
 
   catalogo_inputs <- reactive({
-    tryCatch(cargar_datos(configuracion_periodos(), alias_variables),
-             error = function(e) NULL)
+    tryCatch({
+      datos <- cargar_datos(configuracion_periodos(), alias_variables)
+      error_datos(NULL)
+      datos
+    }, error = function(e) {
+      error_datos(conditionMessage(e))
+      NULL
+    })
+  })
+
+  output$estado_datos <- renderText({
+    if (is.null(fuentes())) return("")
+    catalogo_inputs()
+    mensaje <- error_datos()
+    if (is.null(mensaje)) "" else paste("No se pudieron leer los datos:", mensaje)
   })
 
   observe({
     datos <- catalogo_inputs()
     variables <- if (is.null(datos)) character(0) else
       unique(unlist(lapply(datos, function(d) d$MainModelVariableName)))
-    elegibles <- canales_base[vapply(canales[canales_base], function(x) {
+    bases <- bases_app()
+    elegibles <- canales_base_app()[vapply(bases[canales_base_app()], function(x) {
       x$variable %in% variables
     }, logical(1))]
     elegido <- input$nuevo_base
@@ -160,8 +180,8 @@ app_server <- function(input, output, session) {
                       selected = if (!is.null(elegido) && elegido %in% elegibles) elegido else "")
     seleccion <- intersect(input$combo_canales, elegibles)
     if (length(seleccion)) {
-      actividad <- canales[[seleccion[1]]]$actividad
-      elegibles <- elegibles[vapply(canales[elegibles], function(x) {
+      actividad <- bases[[seleccion[1]]]$actividad
+      elegibles <- elegibles[vapply(bases[elegibles], function(x) {
         identical(x$actividad, actividad)
       }, logical(1))]
       seleccion <- intersect(seleccion, elegibles)
@@ -174,8 +194,8 @@ app_server <- function(input, output, session) {
     base <- input$nuevo_base
     datos <- catalogo_inputs()
     if (is.null(base) || !nzchar(base) || is.null(datos) ||
-        is.null(canales[[base]])) return(character(0))
-    cortes_de_canal(datos, canales[[base]]$variable)
+        is.null(bases_app()[[base]])) return(character(0))
+    cortes_de_canal(datos, bases_app()[[base]]$variable)
   })
 
   observe({
@@ -203,7 +223,7 @@ app_server <- function(input, output, session) {
     if (!length(miembros) || is.null(datos)) return(NULL)
     tagList(lapply(seq_along(miembros), function(i) {
       base <- miembros[i]
-      cortes <- cortes_de_canal(datos, canales[[base]]$variable)
+      cortes <- cortes_de_canal(datos, bases_app()[[base]]$variable)
       id_tabla <- paste0("combo_tabla_", i)
       id_grafica <- paste0("combo_grafica_", i)
       tabla_anterior <- isolate(input[[id_tabla]])
@@ -229,11 +249,11 @@ app_server <- function(input, output, session) {
     }
     datos <- catalogo_inputs()
     if (is.null(datos)) stop("Sube los Excel primero.", call. = FALSE)
-    if (any(!bases %in% canales_base)) stop("Hay un canal no disponible.", call. = FALSE)
+    if (any(!bases %in% canales_base_app())) stop("Hay un canal no disponible.", call. = FALSE)
     hijos <- list()
     for (i in seq_along(bases)) {
       base <- bases[i]
-      cortes <- cortes_de_canal(datos, canales[[base]]$variable)
+      cortes <- cortes_de_canal(datos, bases_app()[[base]]$variable)
       tabla <- input[[paste0("combo_tabla_", i)]]
       grafica <- input[[paste0("combo_grafica_", i)]]
       if (is.null(tabla) || !tabla %in% cortes) {
@@ -245,7 +265,7 @@ app_server <- function(input, output, session) {
       id <- paste0(".suma_", slug(nombre), "_", i)
       hijos[[id]] <- crear_canal_personalizado(base, id, base, color,
                                                 tabla, if (sin_grafica) "" else grafica,
-                                                metricas)
+                                                metricas, bases_app())
     }
     combo <- crear_combinacion_personalizada(nombre, titulo, color,
                                              names(hijos), c(canales_disponibles(), hijos),
@@ -286,7 +306,7 @@ app_server <- function(input, output, session) {
       if (sin_grafica) metricas <- NULL
       if (identical(input$nuevo_tipo, "canal")) {
         base <- input$nuevo_base
-        if (is.null(base) || !base %in% canales_base) {
+        if (is.null(base) || !base %in% canales_base_app()) {
           stop("Elige un canal de los Excel cargados.", call. = FALSE)
         }
         cortes <- cortes_actuales()
@@ -299,7 +319,7 @@ app_server <- function(input, output, session) {
         nuevo <- crear_canal_personalizado(input$nuevo_base, nombre, titulo,
                                            input$nuevo_color, input$nuevo_tabla,
                                            if (sin_grafica) "" else grafica,
-                                           metricas)
+                                           metricas, bases_app())
         x <- creados_canales()
         x[[nombre]] <- nuevo
         creados_canales(x)
@@ -408,7 +428,7 @@ app_server <- function(input, output, session) {
       combinaciones_app <- combinaciones_disponibles()
       if (tipo == "canal") {
         base <- input$nuevo_base
-        if (is.null(base) || !base %in% canales_base) {
+        if (is.null(base) || !base %in% canales_base_app()) {
           stop("Elige un canal presente en los Excel.", call. = FALSE)
         }
         cortes <- cortes_actuales()
@@ -420,7 +440,7 @@ app_server <- function(input, output, session) {
         }
         canales_app[[nombre]] <- crear_canal_personalizado(
           base, nombre, titulo, color, input$nuevo_tabla,
-          if (sin_grafica) "" else grafica, metricas)
+          if (sin_grafica) "" else grafica, metricas, bases_app())
       } else if (tipo == "suma_canales") {
         suma <- construir_suma_directa(nombre, titulo, color, metricas,
                                        sin_grafica)

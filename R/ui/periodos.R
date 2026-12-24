@@ -31,7 +31,8 @@ periodos_ui <- function() {
             div(class = "indices-action-row",
                 actionButton("agregar_periodo", "Agregar periodo de un archivo subido"),
                 actionButton("quitar_periodo", "Quitar ultimo periodo")))),
-    uiOutput("periodos_cargados")
+    uiOutput("periodos_cargados"),
+    textOutput("estado_datos")
   )
 }
 

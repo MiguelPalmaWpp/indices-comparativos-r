@@ -9,6 +9,10 @@ detectar_trimestres <- function(archivo, hoja) {
   if (!"Quarter" %in% names(d)) {
     stop("El Excel necesita una columna Quarter.", call. = FALSE)
   }
+  if ("MainModelVariableName" %in% names(d)) {
+    d <- d[presente(d$MainModelVariableName) &
+             trimws(d$MainModelVariableName) != "MainModelVariableName", , drop = FALSE]
+  }
   q <- unique(normalizar_quarter(d$Quarter))
   q <- q[!is.na(q)]
   if (!length(q)) stop("No se encontraron periodos en la columna Quarter.", call. = FALSE)
@@ -27,17 +31,39 @@ detectar_hoja <- function(archivo) {
 
 cortes_de_canal <- function(datos, variable) {
   filas <- lapply(datos, function(d) {
-    d[d$MainModelVariableName == variable,
-      c("MainModelVariableName", dimensiones), drop = FALSE]
+    d[d$MainModelVariableName == variable, , drop = FALSE]
   })
   filas <- Filter(function(d) nrow(d) > 0L, filas)
   if (!length(filas)) return(character(0))
-  d <- do.call(rbind, filas)
-  cortes <- dimensiones[vapply(dimensiones, function(campo) {
-    any(presente(d[[campo]]))
-  }, logical(1))]
-  sin_desglose <- rowSums(vapply(d[dimensiones], presente,
-                                    logical(nrow(d)))) == 0L
-  if (any(sin_desglose)) cortes <- c("(filas)", cortes)
-  cortes
+  cortes <- unique(unlist(lapply(filas, function(d) {
+    dims <- dimensiones_de(d)
+    dims[vapply(dims, function(campo) any(presente(d[[campo]])), logical(1))]
+  })))
+  sin_desglose <- any(vapply(filas, function(d) {
+    dims <- dimensiones_de(d)
+    if (!length(dims)) return(TRUE)
+    any(rowSums(do.call(cbind, lapply(d[dims], presente))) == 0L)
+  }, logical(1)))
+  if (sin_desglose) c("(filas)", cortes) else cortes
+}
+
+canales_del_excel <- function(datos) {
+  if (is.null(datos)) return(list())
+  variables <- unique(unlist(lapply(datos, function(d) d$MainModelVariableName)))
+  existentes <- vapply(canales[canales_base], function(x) x$variable, character(1))
+  nuevos <- setdiff(variables[presente(variables)], existentes)
+  setNames(lapply(nuevos, function(variable) {
+    filas <- lapply(datos, function(d) d[d$MainModelVariableName == variable, , drop = FALSE])
+    etiquetas <- unlist(lapply(filas, function(d) {
+      if ("VariableName" %in% names(d)) d$VariableName else character(0)
+    }))
+    etiquetas <- etiquetas[presente(etiquetas)]
+    actividad <- if (any(grepl("clicks", etiquetas, ignore.case = TRUE))) "Clicks"
+      else if (any(grepl("impressions", etiquetas, ignore.case = TRUE))) "Impressions"
+      else "Activity"
+    canal(carpeta = paste0("canal_", slug(variable)), variable = variable,
+          tabla = "", grafica = "", actividad = actividad,
+          color = "#414141", titulo = paste("Results for", variable),
+          etiqueta_fila = "Category")
+  }), nuevos)
 }

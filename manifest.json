@@ -1892,25 +1892,25 @@
       "checksum": "ec25e41ca3bf429f33fcd256cf31c094"
     },
     "R/app_inputs.R": {
-      "checksum": "bd372d13f89afd700c2c3bb9d8e976ee"
+      "checksum": "23e3f08ea619ce22cdc98e63fc7115c3"
     },
     "R/app_preview.R": {
       "checksum": "476efd162738fd529e37c01de86adb87"
     },
     "R/app_reportes.R": {
-      "checksum": "52ba4c994f0da80c47ba8d0ff5503ad9"
+      "checksum": "3def22d902106ef1e523c25a0fab5ff5"
     },
     "R/app_server.R": {
-      "checksum": "f354f296a98f6452c996bc4598f784fc"
+      "checksum": "85a7d4039a96fb27c1652ba5024d576e"
     },
     "R/calculos.R": {
-      "checksum": "3e68fd340731d0da1dd18c24f59ceea8"
+      "checksum": "0c3e164b508e4af403c88f6757a77969"
     },
     "R/configurar.R": {
       "checksum": "636d978c8dacd0de83cbe43c4a9788d4"
     },
     "R/datos.R": {
-      "checksum": "0ea93b5b7ea8330b0e3b9acba817155d"
+      "checksum": "b456f0c4f3a227010104b2526ec5edf6"
     },
     "R/equivalencias.R": {
       "checksum": "ff0245f8dc6fb7cc16a342bc56aeae8d"
@@ -1934,13 +1934,13 @@
       "checksum": "cfc10f841d606561c71f764e163eccc6"
     },
     "R/ui/periodos.R": {
-      "checksum": "88989695c9be136a3838b49e392e3417"
+      "checksum": "465e8d4aac0af1db42de6d88c3204c03"
     },
     "R/ui/resultados.R": {
       "checksum": "7a5240260fa6f19e681ddf8761949ef0"
     },
     "README.md": {
-      "checksum": "a6df8cc5b9998eabb303d79504fb33cd"
+      "checksum": "47fcf4b66ca4b7d471e64f55c4780063"
     },
     "www/color-picker.js": {
       "checksum": "30130205c4ad330aad4c2ee3cf912522"

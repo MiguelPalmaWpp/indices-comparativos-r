@@ -7,7 +7,10 @@ validar_numeros <- function(x, campos, contexto) {
          call. = FALSE)
   }
 }
-contar_cortes <- function(x, cols) rowSums(do.call(cbind, lapply(x[cols], presente)))
+contar_cortes <- function(x, cols) {
+  if (!length(cols)) return(rep(0L, nrow(x)))
+  rowSums(do.call(cbind, lapply(x[cols], presente)))
+}
 es_unknown <- function(x) grepl("^unknown($|[^[:alnum:]])", trimws(x),
                                  ignore.case = TRUE, perl = TRUE)
 es_lead_gen <- function(x) grepl("(^|[^[:alnum:]])lead[[:space:]_-]*gen(eration)?($|[^[:alnum:]])",
@@ -20,7 +23,7 @@ seleccionar_corte <- function(d, variable, dimension, q, reporte,
   x <- d[d$MainModelVariableName == variable, , drop = FALSE]
   if (!nrow(x)) return(NULL) # Variable ausente en este Q.
   if (dimension == "(filas)") {
-    base <- x[contar_cortes(x, dimensiones) == 0L, , drop = FALSE]
+    base <- x[contar_cortes(x, dimensiones_de(x)) == 0L, , drop = FALSE]
     if (!nrow(base)) return(NULL)
     validar_numeros(base, c("Cost", "Activity", "Split_Incremental"),
                     paste(reporte, variable, q))
@@ -28,6 +31,7 @@ seleccionar_corte <- function(d, variable, dimension, q, reporte,
                       Split_Incremental = sum(base$Split_Incremental),
                       Split_ROI = sum(base$Split_Incremental) / sum(base$Cost)))
   }
+  if (!dimension %in% names(x)) return(NULL)
   x <- x[presente(x[[dimension]]), , drop = FALSE]
   if (!nrow(x)) return(NULL)
   x$categoria <- trimws(x[[dimension]])
