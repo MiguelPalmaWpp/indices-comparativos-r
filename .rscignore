@@ -6,7 +6,6 @@ outputs
 .Rprofile
 LEEME.md
 reproducir_indices.R
-generar_search_referencias.R
 iniciar_app.R
 actualizar_manifest.R
 verificar_despliegue.R
