@@ -50,6 +50,22 @@ txt <- function(label, x, y, size = 14, color = "#242424", font = "Arial",
                   gp = gpar(fontfamily = font, fontface = face,
                                   fontsize = size * escala_fuente, col = color))
 }
+medir_texto_px <- function(etiquetas, tamanos, res = 170) {
+  ruta <- tempfile(fileext = ".png")
+  agg_png(ruta, width = 120, height = 120, res = res)
+  on.exit({ dev.off(); unlink(ruta) }, add = TRUE)
+  grid.newpage()
+  tamanos <- rep(tamanos, length.out = length(etiquetas))
+  vapply(seq_along(etiquetas), function(i) {
+    lineas <- strsplit(etiquetas[i], "\n", fixed = TRUE)[[1]]
+    if (!length(lineas)) return(0)
+    max(vapply(lineas, function(linea) {
+      texto <- textGrob(linea, gp = gpar(fontfamily = "Arial", fontface = "bold",
+                                        fontsize = tamanos[i] * escala_fuente))
+      convertWidth(grobWidth(texto), "inches", valueOnly = TRUE) * res
+    }, numeric(1)))
+  }, numeric(1))
+}
 slug <- function(x) {
   x <- iconv(x, to = "ASCII//TRANSLIT")
   x <- tolower(gsub("[^A-Za-z0-9]+", "_", x))
@@ -94,7 +110,8 @@ partir_etiqueta <- function(x, ancho = 24) {
 
 # Calcula el lienzo a partir de las etiquetas y del número de filas.
 # Las coordenadas se devuelven como fracciones para que grid dibuje igual en cada PNG.
-medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos) {
+medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos,
+                            actividad) {
   n <- nrow(mapa)
   modo <- estilo$agrupacion_grafica
   subtotales <- modo %in% c("search", "objective_tactic")
@@ -103,16 +120,27 @@ medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos) {
   lineas <- unlist(strsplit(etiquetas, "\n", fixed = TRUE))
   n_lineas <- lengths(strsplit(etiquetas, "\n", fixed = TRUE))
 
-  lado_px <- length(periodos) * max(108, 12 * max(nchar(periodos)) + 20)
+  valores_lado <- c(fmt_m(gra$actividad), fmt_porcentaje(gra$porcentaje),
+                    fmt_roi(gra$roi))
+  ancho_periodo <- max(108, medir_texto_px(periodos, 12.5) + 24,
+                       medir_texto_px(valores_lado, 17) + 24)
+  lado_px <- max(length(periodos) * ancho_periodo,
+                 medir_texto_px(c(actividad, "Revenue ROI"), 20) + 36)
   grupo_px <- if (nzchar(modo)) 34 else 0
   detalle_px <- max(145, min(240, 10 * max(nchar(lineas))))
 
   titulos <- vapply(metricas_panel, titulo_metrica, character(1))
   if (metricas_panel[1] == "CPMs") titulos[1] <- estilo$titulo_costo
-  largo_valor <- vapply(metricas_panel, function(campo) {
-    max(nchar(formato_metrica(campo, gra[[columna_metrica(campo)]])))
+  ancho_valor <- vapply(metricas_panel, function(campo) {
+    valores <- formato_metrica(campo, gra[[columna_metrica(campo)]])
+    max(medir_texto_px(valores, 13))
   }, numeric(1))
-  panel_px <- pmax(250, 13 * nchar(titulos) + 28, 180 + 12 * largo_valor)
+  panel_px <- pmax(250, medir_texto_px(titulos, 20) + 36,
+                   150 + ancho_valor)
+  ancho_leyenda <- max(medir_texto_px(periodos, 13)) + 35
+  falta_leyenda <- max(0, length(periodos) * ancho_leyenda -
+                           (panel_px[1] + panel_px[2] + 14))
+  panel_px[1:2] <- panel_px[1:2] + falta_leyenda / 2
 
   margen <- 18
   imp <- c(margen, margen + lado_px)
@@ -133,7 +161,7 @@ medidas_grafica <- function(mapa, gra, metricas_panel, estilo, periodos) {
        efic = efic / ancho, roi = roi / ancho,
        x_categorias = (cpm[1] - 9) / ancho,
        x_grupo = (imp[2] + 12 + grupo_px / 2) / ancho,
-       margen_texto = pmax(65, 12 * largo_valor), etiquetas = etiquetas)
+       margen_texto = pmax(65, ancho_valor + 14), etiquetas = etiquetas)
 }
 
 dibujar_tabla <- function(ruta, nombre, r, config_trimestres, periodos) {
@@ -155,27 +183,38 @@ dibujar_tabla <- function(ruta, nombre, r, config_trimestres, periodos) {
   lineas <- unlist(strsplit(etiquetas, "\n", fixed = TRUE))
   altos_fila <- pmax(55, 24 * lengths(strsplit(etiquetas, "\n", fixed = TRUE)) + 12)
   ancho_etiqueta <- if (length(lineas)) max(250, min(360, 10 * max(nchar(lineas)))) else 250
-  ancho_celda <- max(128, 12 * max(nchar(periodos)) + 22)
-  ancho <- 36 + ancho_etiqueta + 4 * n_q * ancho_celda
+  grupos <- c("Investment", meta$actividad, "Incremental Revenue", "Revenue ROI")
+  etiquetas_grupo <- vapply(grupos, partir_etiqueta, character(1), ancho = 24)
+  lineas_grupo <- strsplit(etiquetas_grupo, "\n", fixed = TRUE)
+  ancho_texto <- vapply(lineas_grupo, function(x) max(nchar(x)), numeric(1))
+  tamanos_grupo <- ifelse(ancho_texto > 18, 14, 16)
+  ancho_celda <- max(128, medir_texto_px(periodos, 15) + 24)
+  anchos_grupo <- pmax(n_q * ancho_celda,
+                       medir_texto_px(etiquetas_grupo, tamanos_grupo) + 36)
+  minimo_titulo <- medir_texto_px(meta$titulo_tabla, 23) + 36
+  faltante <- max(0, minimo_titulo - (36 + ancho_etiqueta + sum(anchos_grupo)))
+  anchos_grupo <- anchos_grupo + faltante / 4
+  anchos_celda <- rep(anchos_grupo / n_q, each = n_q)
+  alto_grupo <- max(42, 28 * max(lengths(lineas_grupo)))
+  ancho <- 36 + ancho_etiqueta + sum(anchos_grupo)
   # La altura crece por fila; el ancho deja espacio para las etiquetas y los Q.
-  alto <- 194 + sum(altos_fila) + 55
+  alto <- 194 + (alto_grupo - 42) + sum(altos_fila) + 55
   agg_png(ruta, width = ancho, height = alto, res = 170, background = "white")
   on.exit(dev.off(), add = TRUE)
   grid.newpage()
   txt(meta$titulo_tabla, 0.5, 1 - 35 / alto, 23, font = "Arial", face = "bold")
   xs <- c(18, 18 + ancho_etiqueta,
-          18 + ancho_etiqueta + seq_len(4 * n_q) * ancho_celda) / ancho
-  y_top <- 1 - 70 / alto; y_group <- 1 - 112 / alto
-  y_sub <- 1 - 154 / alto
+          18 + ancho_etiqueta + cumsum(anchos_celda)) / ancho
+  y_top <- 1 - 70 / alto; y_group <- 1 - (70 + alto_grupo) / alto
+  y_sub <- 1 - (112 + alto_grupo) / alto
   rect(xs[1], xs[2], y_sub, y_top, azul_oscuro, line = "white")
   txt(meta$etiqueta_fila, (xs[1] + xs[2]) / 2, (y_top + y_sub) / 2, 15, "white", "Arial", "bold")
-  grupos <- c("Investment", meta$actividad, "Incremental Revenue", "Revenue ROI")
   colores_header <- c(azul, azul_oscuro, azul, azul_oscuro)
   for (g in seq_len(4)) {
     c0 <- 2 + (g - 1) * n_q
     rect(xs[c0], xs[c0 + n_q], y_group, y_top, colores_header[g], line = "white")
-    txt(grupos[g], (xs[c0] + xs[c0 + n_q]) / 2, (y_top + y_group) / 2,
-        if (nchar(grupos[g]) > 18) 14 else 16, "white", "Arial", "bold")
+    txt(etiquetas_grupo[g], (xs[c0] + xs[c0 + n_q]) / 2, (y_top + y_group) / 2,
+        tamanos_grupo[g], "white", "Arial", "bold")
     for (j in seq_len(n_q)) {
       k <- c0 + j - 1
       rect(xs[k], xs[k + 1], y_sub, y_group, colores_header[g], line = "white")
@@ -238,7 +277,8 @@ dibujar_grafica <- function(ruta, nombre, r, config_trimestres, periodos) {
   denso <- length(categorias) >= 7
   grupos <- unique(mapa$grupo)
   subtotales_grupo <- modo %in% c("search", "objective_tactic")
-  medidas <- medidas_grafica(mapa, gra, metricas_panel, r$estilo, periodos)
+  medidas <- medidas_grafica(mapa, gra, metricas_panel, r$estilo, periodos,
+                            meta$actividad)
   ancho <- medidas$ancho; alto <- medidas$alto
   agg_png(ruta, width = ancho, height = alto, res = 170, background = "white")
   on.exit(dev.off(), add = TRUE)
